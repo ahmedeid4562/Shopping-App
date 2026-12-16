@@ -1,7 +1,9 @@
 import 'dart:convert';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shopping_app/core/constants/app_colors.dart';
 import 'package:shopping_app/l10n/app_localizations.dart';
 
 class MyAddressesScreen extends StatefulWidget {
@@ -12,12 +14,15 @@ class MyAddressesScreen extends StatefulWidget {
 }
 
 class _MyAddressesScreenState extends State<MyAddressesScreen> {
-  static const Color primaryColor = Color(0xFF385CF2);
-  static const String _storageKey = 'user_addresses';
+  static const String _oldKey = 'user_addresses';
+
+  // مفتاح لكل مستخدم عشان العناوين ما تظهرش لحساب تاني
+  final String _storageKey =
+      '${_oldKey}_${FirebaseAuth.instance.currentUser?.uid ?? 'guest'}';
 
   List<Map<String, dynamic>> _addresses = [];
   bool _isLoading = true;
-  bool _isAddressDialogOpen = false;
+  bool _isDialogOpen = false;
 
   AppLocalizations get l => AppLocalizations.of(context)!;
 
@@ -29,47 +34,49 @@ class _MyAddressesScreenState extends State<MyAddressesScreen> {
 
   Future<void> _loadAddresses() async {
     final prefs = await SharedPreferences.getInstance();
-    final savedAddresses = prefs.getStringList(_storageKey) ?? [];
+    var saved = prefs.getStringList(_storageKey);
+
+    // نقل العناوين القديمة مرة واحدة للمستخدم الحالي
+    if (saved == null && FirebaseAuth.instance.currentUser != null) {
+      saved = prefs.getStringList(_oldKey);
+      if (saved != null) {
+        await prefs.setStringList(_storageKey, saved);
+        await prefs.remove(_oldKey);
+      }
+    }
 
     if (!mounted) return;
 
     setState(() {
-      _addresses = savedAddresses
+      _addresses = (saved ?? [])
           .map((item) => Map<String, dynamic>.from(jsonDecode(item)))
           .toList();
-
       _isLoading = false;
     });
   }
 
   Future<void> _saveAddresses() async {
     final prefs = await SharedPreferences.getInstance();
-
     await prefs.setStringList(
       _storageKey,
-      _addresses.map((item) => jsonEncode(item)).toList(),
+      _addresses.map(jsonEncode).toList(),
     );
   }
 
   Future<void> _showAddressDialog({int? index}) async {
-    if (_isAddressDialogOpen) return;
-
-    _isAddressDialogOpen = true;
+    if (_isDialogOpen) return;
+    _isDialogOpen = true;
 
     try {
-      final isEditing = index != null;
-      final address = isEditing ? _addresses[index] : null;
+      final address = index == null ? null : _addresses[index];
 
       final result = await showDialog<Map<String, dynamic>>(
         context: context,
-        builder: (_) {
-          return AddressDialog(
-            isEditing: isEditing,
-            address: address,
-            initiallyDefault:
-                address?['isDefault'] as bool? ?? _addresses.isEmpty,
-          );
-        },
+        builder: (_) => AddressDialog(
+          address: address,
+          initiallyDefault:
+              address?['isDefault'] as bool? ?? _addresses.isEmpty,
+        ),
       );
 
       if (!mounted || result == null) return;
@@ -81,63 +88,56 @@ class _MyAddressesScreenState extends State<MyAddressesScreen> {
           }
         }
 
-        if (isEditing) {
-          _addresses[index] = result;
-        } else {
+        if (index == null) {
           _addresses.add(result);
+        } else {
+          _addresses[index] = result;
         }
 
-        if (_addresses.length == 1) {
-          _addresses.first['isDefault'] = true;
-        }
+        _ensureDefault();
       });
 
       await _saveAddresses();
     } finally {
-      _isAddressDialogOpen = false;
+      _isDialogOpen = false;
+    }
+  }
+
+  // لازم دايمًا يكون فيه عنوان أساسي واحد
+  void _ensureDefault() {
+    if (_addresses.isNotEmpty &&
+        !_addresses.any((item) => item['isDefault'] == true)) {
+      _addresses.first['isDefault'] = true;
     }
   }
 
   Future<void> _deleteAddress(int index) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        final dialogL = AppLocalizations.of(dialogContext)!;
-
-        return AlertDialog(
-          title: Text(dialogL.deleteAddressTitle),
-          content: Text(dialogL.deleteAddressConfirmation),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, false);
-              },
-              child: Text(dialogL.cancel),
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l.deleteAddressTitle),
+        content: Text(l.deleteAddressConfirmation),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(l.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(
+              l.deleteAction,
+              style: const TextStyle(color: Colors.red),
             ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, true);
-              },
-              child: Text(
-                dialogL.deleteAction,
-                style: const TextStyle(color: Colors.red),
-              ),
-            ),
-          ],
-        );
-      },
+          ),
+        ],
+      ),
     );
 
     if (!mounted || confirmed != true) return;
 
     setState(() {
-      final wasDefault = _addresses[index]['isDefault'] == true;
-
       _addresses.removeAt(index);
-
-      if (wasDefault && _addresses.isNotEmpty) {
-        _addresses.first['isDefault'] = true;
-      }
+      _ensureDefault();
     });
 
     await _saveAddresses();
@@ -145,7 +145,7 @@ class _MyAddressesScreenState extends State<MyAddressesScreen> {
 
   Future<void> _setDefault(int index) async {
     setState(() {
-      for (int i = 0; i < _addresses.length; i++) {
+      for (var i = 0; i < _addresses.length; i++) {
         _addresses[i]['isDefault'] = i == index;
       }
     });
@@ -158,60 +158,54 @@ class _MyAddressesScreenState extends State<MyAddressesScreen> {
     final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          l.myAddresses,
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _isAddressDialogOpen ? null : () => _showAddressDialog(),
-        backgroundColor: primaryColor,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
-        label: Text(l.addAddress),
-      ),
+      appBar: AppBar(title: Text(l.myAddresses), centerTitle: true),
+      floatingActionButton: _isLoading
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: _showAddressDialog,
+              backgroundColor: AppColors.primaryColor,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.add),
+              label: Text(l.addAddress),
+            ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _addresses.isEmpty
-              ? _buildEmptyState(colors)
-              : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
-                  itemCount: _addresses.length,
-                  itemBuilder: (context, index) {
-                    return _buildAddressCard(index, colors);
-                  },
-                ),
+          ? _buildEmptyState(colors)
+          : ListView.builder(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
+              itemCount: _addresses.length,
+              itemBuilder: (context, index) => _buildCard(index, colors),
+            ),
     );
   }
 
   Widget _buildEmptyState(ColorScheme colors) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              Icons.location_on_outlined,
-              size: 75,
-              color: colors.onSurfaceVariant,
+            CircleAvatar(
+              radius: 55,
+              backgroundColor: AppColors.primaryColor.withValues(alpha: 0.1),
+              child: const Icon(
+                Icons.location_on_outlined,
+                size: 55,
+                color: AppColors.primaryColor,
+              ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
             Text(
               l.noAddressesYet,
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-              ),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
             Text(
               l.addAddressDescription,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: colors.onSurfaceVariant,
-              ),
+              style: TextStyle(color: colors.onSurfaceVariant, height: 1.5),
             ),
           ],
         ),
@@ -219,112 +213,96 @@ class _MyAddressesScreenState extends State<MyAddressesScreen> {
     );
   }
 
-  Widget _buildAddressCard(int index, ColorScheme colors) {
+  Widget _buildCard(int index, ColorScheme colors) {
     final address = _addresses[index];
+    final name = address['name'].toString();
     final isDefault = address['isDefault'] == true;
+    final isHome = name.toLowerCase() == 'home' || name == l.homeAddress;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 14),
       elevation: 0,
       color: colors.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         side: BorderSide(
-          color: isDefault
-              ? primaryColor
-              : colors.outline.withValues(alpha: 0.2),
+          color: isDefault ? AppColors.primaryColor : colors.outlineVariant,
+          width: isDefault ? 1.6 : 1,
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 4, 16),
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                CircleAvatar(
-                  backgroundColor: primaryColor.withValues(alpha: 0.1),
-                  child: Icon(
-                    address['name'].toString().toLowerCase() == 'home' ||
-                            address['name'].toString() == l.homeAddress
-                        ? Icons.home_outlined
-                        : Icons.location_on_outlined,
-                    color: primaryColor,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    address['name'],
+            CircleAvatar(
+              backgroundColor: AppColors.primaryColor.withValues(alpha: 0.1),
+              child: Icon(
+                isHome ? Icons.home_outlined : Icons.location_on_outlined,
+                color: AppColors.primaryColor,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                ),
-                if (isDefault)
-                  Chip(
-                    label: Text(
+                  if (isDefault) ...[
+                    const SizedBox(height: 4),
+                    Text(
                       l.defaultAddress,
                       style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                      ),
-                    ),
-                    backgroundColor: primaryColor,
-                    side: BorderSide.none,
-                  ),
-                PopupMenuButton<String>(
-                  onSelected: (value) {
-                    if (value == 'edit') {
-                      _showAddressDialog(index: index);
-                    } else if (value == 'delete') {
-                      _deleteAddress(index);
-                    } else if (value == 'default') {
-                      _setDefault(index);
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    if (!isDefault)
-                      PopupMenuItem(
-                        value: 'default',
-                        child: Text(l.setAsDefaultAddress),
-                      ),
-                    PopupMenuItem(
-                      value: 'edit',
-                      child: Text(l.editAddress),
-                    ),
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: Text(
-                        l.deleteAction,
-                        style: const TextStyle(color: Colors.red),
+                        color: AppColors.primaryColor,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
+                  const SizedBox(height: 8),
+                  Text(
+                    '${address['street']}\n${address['city']}\n'
+                    '${address['phone']}',
+                    style: TextStyle(
+                      color: colors.onSurfaceVariant,
+                      height: 1.6,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            PopupMenuButton<String>(
+              onSelected: (value) {
+                switch (value) {
+                  case 'edit':
+                    _showAddressDialog(index: index);
+                  case 'delete':
+                    _deleteAddress(index);
+                  case 'default':
+                    _setDefault(index);
+                }
+              },
+              itemBuilder: (_) => [
+                if (!isDefault)
+                  PopupMenuItem(
+                    value: 'default',
+                    child: Text(l.setAsDefaultAddress),
+                  ),
+                PopupMenuItem(value: 'edit', child: Text(l.editAddress)),
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Text(
+                    l.deleteAction,
+                    style: const TextStyle(color: Colors.red),
+                  ),
                 ),
               ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              address['street'],
-              style: TextStyle(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 5),
-            Text(
-              address['city'],
-              style: TextStyle(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 5),
-            Text(
-              address['phone'],
-              style: TextStyle(
-                color: colors.onSurfaceVariant,
-              ),
             ),
           ],
         ),
@@ -334,147 +312,95 @@ class _MyAddressesScreenState extends State<MyAddressesScreen> {
 }
 
 class AddressDialog extends StatefulWidget {
-  final bool isEditing;
-  final Map<String, dynamic>? address;
-  final bool initiallyDefault;
-
   const AddressDialog({
     super.key,
-    required this.isEditing,
     this.address,
     required this.initiallyDefault,
   });
+
+  final Map<String, dynamic>? address;
+  final bool initiallyDefault;
 
   @override
   State<AddressDialog> createState() => _AddressDialogState();
 }
 
 class _AddressDialogState extends State<AddressDialog> {
-  static const Color primaryColor = Color(0xFF385CF2);
-
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-
-  late bool _isDefault;
-
-  String _name = '';
-  String _phone = '';
-  String _city = '';
-  String _street = '';
+  final _formKey = GlobalKey<FormState>();
+  late bool _isDefault = widget.initiallyDefault;
+  late final Map<String, dynamic> _values = {...?widget.address};
 
   AppLocalizations get l => AppLocalizations.of(context)!;
 
-  @override
-  void initState() {
-    super.initState();
-
-    _isDefault = widget.initiallyDefault;
-  }
-
   void _submit() {
     final form = _formKey.currentState;
-
     if (form == null || !form.validate()) return;
 
     form.save();
-
-    Navigator.of(context).pop({
-      'name': _name,
-      'phone': _phone,
-      'city': _city,
-      'street': _street,
-      'isDefault': _isDefault,
-    });
+    Navigator.pop(context, {..._values, 'isDefault': _isDefault});
   }
 
-  Widget _buildTextField({
-    required String label,
-    required String initialValue,
-    required ValueChanged<String?> onSaved,
+  Widget _field(
+    String key,
+    String label,
+    IconData icon, {
     String? hint,
-    TextInputType keyboardType = TextInputType.text,
-    int maxLines = 1,
+    TextInputType? keyboardType,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextFormField(
-        initialValue: initialValue,
+        initialValue: _values[key]?.toString(),
         keyboardType: keyboardType,
-        maxLines: maxLines,
+        textInputAction: TextInputAction.next,
         decoration: InputDecoration(
           labelText: label,
           hintText: hint,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
+          prefixIcon: Icon(icon),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
         ),
-        validator: (value) {
-          if (value == null || value.trim().isEmpty) {
-            return l.addressFieldRequired;
-          }
-
-          return null;
-        },
-        onSaved: onSaved,
+        validator: (value) => value == null || value.trim().isEmpty
+            ? l.addressFieldRequired
+            : null,
+        onSaved: (value) => _values[key] = value!.trim(),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final isEditing = widget.address != null;
+
     return AlertDialog(
-      title: Text(
-        widget.isEditing ? l.editAddress : l.addNewAddress,
-      ),
+      title: Text(isEditing ? l.editAddress : l.addNewAddress),
       content: SingleChildScrollView(
         child: Form(
           key: _formKey,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _buildTextField(
-                label: l.addressName,
+              const SizedBox(height: 4),
+              _field(
+                'name',
+                l.addressName,
+                Icons.label_outline,
                 hint: l.addressNameHint,
-                initialValue:
-                    widget.address?['name']?.toString() ?? '',
-                onSaved: (value) {
-                  _name = value?.trim() ?? '';
-                },
               ),
-              _buildTextField(
-                label: l.phoneNumber,
+              _field(
+                'phone',
+                l.phoneNumber,
+                Icons.phone_outlined,
                 keyboardType: TextInputType.phone,
-                initialValue:
-                    widget.address?['phone']?.toString() ?? '',
-                onSaved: (value) {
-                  _phone = value?.trim() ?? '';
-                },
               ),
-              _buildTextField(
-                label: l.city,
-                initialValue:
-                    widget.address?['city']?.toString() ?? '',
-                onSaved: (value) {
-                  _city = value?.trim() ?? '';
-                },
-              ),
-              _buildTextField(
-                label: l.streetAddress,
-                maxLines: 2,
-                initialValue:
-                    widget.address?['street']?.toString() ?? '',
-                onSaved: (value) {
-                  _street = value?.trim() ?? '';
-                },
-              ),
+              _field('city', l.city, Icons.location_city_outlined),
+              _field('street', l.streetAddress, Icons.signpost_outlined),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(l.setAsDefaultAddress),
                 value: _isDefault,
-                activeColor: primaryColor,
+                activeColor: AppColors.primaryColor,
                 onChanged: (value) {
-                  setState(() {
-                    _isDefault = value ?? false;
-                  });
+                  setState(() => _isDefault = value ?? false);
                 },
               ),
             ],
@@ -488,13 +414,11 @@ class _AddressDialogState extends State<AddressDialog> {
         ),
         ElevatedButton(
           style: ElevatedButton.styleFrom(
-            backgroundColor: primaryColor,
+            backgroundColor: AppColors.primaryColor,
             foregroundColor: Colors.white,
           ),
           onPressed: _submit,
-          child: Text(
-            widget.isEditing ? l.saveChanges : l.addAddress,
-          ),
+          child: Text(isEditing ? l.saveChanges : l.addAddress),
         ),
       ],
     );

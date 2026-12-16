@@ -13,13 +13,12 @@ class AdminProductApi {
   final FirebaseFirestore _firestore;
 
   AdminProductApi({FirebaseFirestore? firestore})
-    : _firestore = firestore ?? FirebaseFirestore.instance;
+      : _firestore = firestore ?? FirebaseFirestore.instance;
 
   CollectionReference<Map<String, dynamic>> get _productsCollection {
     return _firestore.collection('products');
   }
 
-  // Listen to all products.
   Stream<List<ProductModel>> watchProducts() {
     return _productsCollection
         .orderBy('createdAt', descending: true)
@@ -31,7 +30,6 @@ class AdminProductApi {
         });
   }
 
-  // Upload one image to Cloudinary.
   Future<String> uploadProductImage({
     required Uint8List imageBytes,
     required String fileName,
@@ -40,9 +38,9 @@ class AdminProductApi {
       throw Exception('Image file is empty');
     }
 
-    final uri = Uri.parse(
-      'https://api.cloudinary.com/v1_1/'
-      '$_cloudName/image/upload',
+    final uri = Uri.https(
+      'api.cloudinary.com',
+      '/v1_1/$_cloudName/image/upload',
     );
 
     final request = http.MultipartRequest('POST', uri);
@@ -104,10 +102,10 @@ class AdminProductApi {
     return imageUrl.toString();
   }
 
-  // Validate product data.
   void _validateProduct({
     required String title,
     required double price,
+    required String description,
     required String category,
     required String imageUrl,
     required List<ProductVariant> variants,
@@ -124,6 +122,10 @@ class AdminProductApi {
       throw Exception('Category is required');
     }
 
+    if (description.trim().isEmpty) {
+      throw Exception('Product description is required');
+    }
+
     if (imageUrl.trim().isEmpty) {
       throw Exception('Product image is required');
     }
@@ -132,24 +134,97 @@ class AdminProductApi {
       throw Exception('Add at least one product color');
     }
 
+    final colorNames = <String>{};
+
     for (final variant in variants) {
-      if (variant.colorName.trim().isEmpty) {
+      final colorName = variant.colorName.trim().toLowerCase();
+
+      if (colorName.isEmpty) {
         throw Exception('Every color must have a name');
       }
 
+      if (!colorNames.add(colorName)) {
+        throw Exception('Color names must be unique');
+      }
+
+      if (!RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(variant.colorHex)) {
+        throw Exception('Invalid color code for ${variant.colorName}');
+      }
+
       if (variant.images.isEmpty) {
-        throw Exception('Every color must have at least one image');
+        throw Exception(
+          'Every color must have at least one image',
+        );
       }
 
       for (final image in variant.images) {
         if (image.trim().isEmpty) {
-          throw Exception('Invalid image found in ${variant.colorName}');
+          throw Exception(
+            'Invalid image found in ${variant.colorName}',
+          );
+        }
+      }
+
+      if (variant.sizes.isEmpty) {
+        throw Exception(
+          'Add at least one size for ${variant.colorName}',
+        );
+      }
+
+      final sizeNames = <String>{};
+
+      for (final size in variant.sizes) {
+        final sizeName = size.name.trim().toLowerCase();
+
+        if (sizeName.isEmpty) {
+          throw Exception('Size name cannot be empty');
+        }
+
+        if (!sizeNames.add(sizeName)) {
+          throw Exception(
+            'Duplicate size ${size.name} in ${variant.colorName}',
+          );
+        }
+
+        if (size.quantity < 0) {
+          throw Exception(
+            'Invalid quantity for size ${size.name}',
+          );
         }
       }
     }
   }
 
-  // Add new product.
+  int _calculateTotalStock(List<ProductVariant> variants) {
+    return variants.fold(
+      0,
+      (total, variant) => total + variant.totalStock,
+    );
+  }
+
+  Map<String, dynamic> _buildProductData({
+    required String title,
+    required double price,
+    required String description,
+    required String descriptionAr,
+    required String descriptionEn,
+    required String category,
+    required String imageUrl,
+    required List<ProductVariant> variants,
+  }) {
+    return {
+      'title': title.trim(),
+      'price': price,
+      'description': description.trim(),
+      'descriptionAr': descriptionAr.trim(),
+      'descriptionEn': descriptionEn.trim(),
+      'category': category.trim(),
+      'image': imageUrl,
+      'variants': variants.map((variant) => variant.toJson()).toList(),
+      'quantity': _calculateTotalStock(variants),
+    };
+  }
+
   Future<String> addProduct({
     required String title,
     required double price,
@@ -157,10 +232,16 @@ class AdminProductApi {
     required String category,
     required String imageUrl,
     required List<ProductVariant> variants,
+    String? descriptionAr,
+    String? descriptionEn,
   }) async {
+    final arabicDescription = descriptionAr ?? description;
+    final englishDescription = descriptionEn ?? '';
+
     _validateProduct(
       title: title,
       price: price,
+      description: description,
       category: category,
       imageUrl: imageUrl,
       variants: variants,
@@ -168,16 +249,20 @@ class AdminProductApi {
 
     final document = _productsCollection.doc();
 
+    final productData = _buildProductData(
+      title: title,
+      price: price,
+      description: description,
+      descriptionAr: arabicDescription,
+      descriptionEn: englishDescription,
+      category: category,
+      imageUrl: imageUrl,
+      variants: variants,
+    );
+
     await document.set({
+      ...productData,
       'id': DateTime.now().microsecondsSinceEpoch,
-      'title': title.trim(),
-      'price': price,
-      'description': description.trim(),
-      'category': category.trim(),
-      'image': imageUrl,
-      'variants': variants.map((variant) {
-        return variant.toJson();
-      }).toList(),
       'rating': 0.0,
       'ratingCount': 0,
       'createdAt': FieldValue.serverTimestamp(),
@@ -187,7 +272,6 @@ class AdminProductApi {
     return document.id;
   }
 
-  // Update existing product.
   Future<void> updateProduct({
     required String productId,
     required String title,
@@ -196,10 +280,16 @@ class AdminProductApi {
     required String category,
     required String imageUrl,
     required List<ProductVariant> variants,
+    String? descriptionAr,
+    String? descriptionEn,
   }) async {
+    final arabicDescription = descriptionAr ?? description;
+    final englishDescription = descriptionEn ?? '';
+
     _validateProduct(
       title: title,
       price: price,
+      description: description,
       category: category,
       imageUrl: imageUrl,
       variants: variants,
@@ -213,20 +303,23 @@ class AdminProductApi {
       throw Exception('Product not found');
     }
 
+    final productData = _buildProductData(
+      title: title,
+      price: price,
+      description: description,
+      descriptionAr: arabicDescription,
+      descriptionEn: englishDescription,
+      category: category,
+      imageUrl: imageUrl,
+      variants: variants,
+    );
+
     await document.update({
-      'title': title.trim(),
-      'price': price,
-      'description': description.trim(),
-      'category': category.trim(),
-      'image': imageUrl,
-      'variants': variants.map((variant) {
-        return variant.toJson();
-      }).toList(),
+      ...productData,
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }
 
-  // Delete product.
   Future<void> deleteProduct(String productId) async {
     if (productId.trim().isEmpty) {
       throw Exception('Product ID is missing');

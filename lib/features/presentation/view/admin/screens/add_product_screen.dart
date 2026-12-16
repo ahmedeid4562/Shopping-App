@@ -74,14 +74,57 @@ class _AddProductScreenState extends State<AddProductScreen> {
     'electronics',
   ];
 
+  static const List<String> _clothingSizes = [
+    'XS',
+    'S',
+    'M',
+    'L',
+    'XL',
+    'XXL',
+  ];
+
+  static const List<String> _shoeSizes = [
+    '36',
+    '37',
+    '38',
+    '39',
+    '40',
+    '41',
+    '42',
+    '43',
+    '44',
+    '45',
+  ];
+
+  static const List<_ColorOption> _colorOptions = [
+    _ColorOption('أسود | Black', Color(0xFF000000)),
+    _ColorOption('أبيض | White', Color(0xFFFFFFFF)),
+    _ColorOption('أوف وايت | Off White', Color(0xFFF5F0E6)),
+    _ColorOption('رمادي | Gray', Color(0xFF808080)),
+    _ColorOption('رصاصي | Dark Gray', Color(0xFF424242)),
+    _ColorOption('أحمر | Red', Color(0xFFE53935)),
+    _ColorOption('نبيتي | Burgundy', Color(0xFF800020)),
+    _ColorOption('أزرق | Blue', Color(0xFF2196F3)),
+    _ColorOption('كحلي | Navy', Color(0xFF172554)),
+    _ColorOption('سماوي | Sky Blue', Color(0xFF87CEEB)),
+    _ColorOption('أخضر | Green', Color(0xFF2E7D32)),
+    _ColorOption('زيتي | Olive', Color(0xFF808000)),
+    _ColorOption('بيج | Beige', Color(0xFFD6C2A1)),
+    _ColorOption('بني | Brown', Color(0xFF795548)),
+    _ColorOption('جملي | Camel', Color(0xFFC19A6B)),
+    _ColorOption('أصفر | Yellow', Color(0xFFFFEB3B)),
+    _ColorOption('برتقالي | Orange', Color(0xFFFF9800)),
+    _ColorOption('وردي | Pink', Color(0xFFE91E63)),
+    _ColorOption('موف | Purple', Color(0xFF9C27B0)),
+    _ColorOption('لبني | Light Blue', Color(0xFFB3E5FC)),
+  ];
+
   String _normalizeCategory(String value) {
     final normalized = value.trim().toLowerCase();
 
     for (final entry in _categoryOptions.entries) {
       if (entry.key == normalized ||
-          entry.value.any(
-            (alias) => alias.toLowerCase() == normalized,
-          )) {
+          entry.value.any((alias) => alias.toLowerCase() == normalized)) {
         return entry.key;
       }
     }
@@ -126,6 +169,14 @@ class _AddProductScreenState extends State<AddProductScreen> {
     }
   }
 
+  bool get _isShoes {
+    return _normalizeCategory(_categoryController.text) == 'shoes';
+  }
+
+  List<String> get _suggestedSizes {
+    return _isShoes ? _shoeSizes : _clothingSizes;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -144,16 +195,17 @@ class _AddProductScreenState extends State<AddProductScreen> {
             _VariantDraft(
               colorName: variant.colorName,
               colorHex: variant.colorHex,
-              images: variant.images.map((url) {
-                return _VariantImageDraft(url: url);
-              }).toList(),
+              images: variant.images
+                  .map((url) => _VariantImageDraft(url: url))
+                  .toList(),
+              sizes: variant.sizes,
             ),
           );
         }
       } else {
         _variants.add(
           _VariantDraft(
-            colorName: 'Default',
+            colorName: 'أبيض | White',
             colorHex: '#FFFFFF',
             images: product.image.isNotEmpty
                 ? [_VariantImageDraft(url: product.image)]
@@ -164,8 +216,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
     } else {
       _variants.add(
         _VariantDraft(
-          colorName: 'Default',
-          colorHex: '#FFFFFF',
+          colorName: 'أسود | Black',
+          colorHex: '#000000',
         ),
       );
     }
@@ -201,6 +253,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
   void _removeVariant(int index) {
     if (_isLoading || _isPickingImages) return;
 
+    if (_variants.length == 1) {
+      _showMessage('يجب أن يحتوي المنتج على لون واحد على الأقل');
+      return;
+    }
+
     setState(() {
       final variant = _variants.removeAt(index);
       variant.dispose();
@@ -230,20 +287,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
         }),
       );
 
-      if (!mounted) return;
-
-      if (variantIndex >= _variants.length) return;
+      if (!mounted || variantIndex >= _variants.length) return;
 
       setState(() {
         _variants[variantIndex].images.addAll(newImages);
       });
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
 
-      _showMessage(
-        l.failedSelectImages,
-        isError: true,
-      );
+      _showMessage(l.failedSelectImages, isError: true);
     } finally {
       if (mounted) {
         setState(() => _isPickingImages = false);
@@ -263,7 +315,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: isError ? Colors.red : null,
+        backgroundColor: isError ? Colors.red : primaryColor,
       ),
     );
   }
@@ -272,9 +324,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
     try {
       final value = hex.replaceAll('#', '').trim();
 
-      if (value.length != 6) {
-        return Colors.white;
-      }
+      if (value.length != 6) return Colors.white;
 
       return Color(int.parse('FF$value', radix: 16));
     } catch (_) {
@@ -282,8 +332,225 @@ class _AddProductScreenState extends State<AddProductScreen> {
     }
   }
 
-  bool _isValidHex(String hex) {
-    return RegExp(r'^#?[0-9a-fA-F]{6}$').hasMatch(hex.trim());
+  String _hexFromColor(Color color) {
+    return '#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
+  }
+
+  Future<void> _showColorPicker(int index) async {
+    final variant = _variants[index];
+
+    final selected = await showModalBottomSheet<_ColorOption>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 42,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade400,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 22),
+                const Text(
+                  'اختر لون المنتج',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'اختار اللون المناسب للمنتج من الألوان المتاحة',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Flexible(
+                  child: GridView.builder(
+                    shrinkWrap: true,
+                    itemCount: _colorOptions.length,
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 10,
+                          childAspectRatio: 1.35,
+                        ),
+                    itemBuilder: (context, colorIndex) {
+                      final option = _colorOptions[colorIndex];
+
+                      final isSelected =
+                          variant.colorHexController.text.toUpperCase() ==
+                          _hexFromColor(option.color);
+
+                      return InkWell(
+                        onTap: () => Navigator.pop(context, option),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: isSelected
+                                  ? primaryColor
+                                  : Colors.grey.withValues(alpha: 0.3),
+                              width: isSelected ? 2 : 1,
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Container(
+                                width: 27,
+                                height: 27,
+                                decoration: BoxDecoration(
+                                  color: option.color,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.grey.withValues(alpha: 0.4),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 5),
+                              Flexible(
+                                child: Text(
+                                  option.name,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 10),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final customColor = await showDialog<Color>(
+                        context: context,
+                        builder: (dialogContext) {
+                          return const _CustomColorDialog();
+                        },
+                      );
+
+                      if (customColor != null && context.mounted) {
+                        Navigator.pop(
+                          context,
+                          _ColorOption(
+                            'لون مخصص | Custom',
+                            customColor,
+                          ),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.colorize),
+                    label: const Text('اختيار لون مخصص'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (selected == null || !mounted) return;
+
+    setState(() {
+      variant.colorNameController.text = selected.name;
+      variant.colorHexController.text = _hexFromColor(selected.color);
+    });
+  }
+
+  void _addSuggestedSizes(int variantIndex) {
+    final variant = _variants[variantIndex];
+
+    setState(() {
+      for (final size in _suggestedSizes) {
+        variant.addSize(size);
+      }
+    });
+  }
+
+  Future<void> _addCustomSize(int variantIndex) async {
+    final controller = TextEditingController();
+
+    final size = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('إضافة مقاس جديد'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            decoration: const InputDecoration(
+              labelText: 'اسم المقاس',
+              hintText: 'مثال: XXXL أو 46 أو Free Size',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final value = controller.text.trim();
+
+                if (value.isEmpty) return;
+
+                Navigator.pop(dialogContext, value);
+              },
+              child: const Text('إضافة'),
+            ),
+          ],
+        );
+      },
+    );
+
+    controller.dispose();
+
+    if (size == null || !mounted) return;
+
+    final cleanSize = size.trim();
+
+    if (cleanSize.isEmpty) return;
+
+    final variant = _variants[variantIndex];
+
+    if (variant.sizes.any(
+      (item) => item.name.toLowerCase() == cleanSize.toLowerCase(),
+    )) {
+      _showMessage('المقاس موجود بالفعل');
+      return;
+    }
+
+    setState(() {
+      variant.addSize(cleanSize);
+    });
   }
 
   Future<List<ProductVariant>> _prepareVariants() async {
@@ -299,19 +566,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
         throw Exception(l.enterColorName(i + 1));
       }
 
-      if (!_isValidHex(colorHex)) {
-        throw Exception(l.invalidHexColor(colorName));
-      }
-
       if (variant.images.isEmpty) {
         throw Exception(l.addAtLeastOneImage(colorName));
       }
 
       final imageUrls = <String>[];
 
-      for (var j = 0; j < variant.images.length; j++) {
-        final image = variant.images[j];
-
+      for (final image in variant.images) {
         if (image.url != null && image.url!.isNotEmpty) {
           imageUrls.add(image.url!);
           continue;
@@ -331,13 +592,21 @@ class _AddProductScreenState extends State<AddProductScreen> {
         throw Exception(l.noValidImages(colorName));
       }
 
+      final sizes = variant.sizes.map((size) {
+        final quantity = int.tryParse(size.quantityController.text.trim()) ?? 0;
+
+        return ProductSize(
+          name: size.name,
+          quantity: quantity,
+        );
+      }).toList();
+
       result.add(
         ProductVariant(
           colorName: colorName,
-          colorHex: colorHex.startsWith('#')
-              ? colorHex
-              : '#$colorHex',
+          colorHex: colorHex,
           images: imageUrls,
+          sizes: sizes,
         ),
       );
     }
@@ -349,34 +618,43 @@ class _AddProductScreenState extends State<AddProductScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     if (_variants.isEmpty) {
-      _showMessage(
-        l.addAtLeastOneColor,
-        isError: true,
-      );
+      _showMessage(l.addAtLeastOneColor, isError: true);
       return;
     }
 
     final colorNames = <String>{};
 
     for (final variant in _variants) {
-      final name = variant.colorNameController.text
-          .trim()
-          .toLowerCase();
+      final name = variant.colorNameController.text.trim().toLowerCase();
 
       if (name.isEmpty) {
+        _showMessage(l.enterAllColorNames, isError: true);
+        return;
+      }
+
+      if (!colorNames.add(name)) {
+        _showMessage(l.uniqueColorNames, isError: true);
+        return;
+      }
+
+      if (variant.sizes.isEmpty) {
         _showMessage(
-          l.enterAllColorNames,
+          'أضف مقاسًا واحدًا على الأقل للون $name',
           isError: true,
         );
         return;
       }
 
-      if (!colorNames.add(name)) {
-        _showMessage(
-          l.uniqueColorNames,
-          isError: true,
-        );
-        return;
+      for (final size in variant.sizes) {
+        final quantity = int.tryParse(size.quantityController.text.trim());
+
+        if (quantity == null || quantity < 0) {
+          _showMessage(
+            'تأكد من إدخال كمية صحيحة للمقاس ${size.name}',
+            isError: true,
+          );
+          return;
+        }
       }
     }
 
@@ -388,14 +666,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
       final description = _descriptionController.text.trim();
       final category = _normalizeCategory(_categoryController.text);
 
-      final List<ProductVariant> variants =
-          await _prepareVariants();
+      final variants = await _prepareVariants();
 
       if (variants.isEmpty || variants.first.images.isEmpty) {
         throw Exception(l.addProductImages);
       }
 
-      final String mainImage = variants.first.images.first;
+      final mainImage = variants.first.images.first;
 
       if (_isEditing) {
         final productId = widget.product!.firestoreId;
@@ -430,10 +707,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
     } catch (e) {
       if (!mounted) return;
 
-      _showMessage(
-        '${l.failedSaveProduct}: $e',
-        isError: true,
-      );
+      _showMessage('${l.failedSaveProduct}: $e', isError: true);
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -456,6 +730,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
         controller: controller,
         keyboardType: keyboardType,
         maxLines: maxLines,
+        enabled: !_isLoading,
         decoration: InputDecoration(
           labelText: label,
           hintText: hint,
@@ -548,9 +823,165 @@ class _AddProductScreenState extends State<AddProductScreen> {
       );
     }
 
-    return const Icon(
-      Icons.image_outlined,
-      color: Colors.grey,
+    return const Icon(Icons.image_outlined, color: Colors.grey);
+  }
+
+  Widget _buildSizeSection(int index) {
+    final variant = _variants[index];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 24),
+        const Row(
+          children: [
+            Icon(Icons.straighten, color: primaryColor),
+            SizedBox(width: 8),
+            Text(
+              'المقاسات والمخزون',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'اختار المقاسات المتاحة وحدد كمية كل مقاس.',
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 12,
+          ),
+        ),
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: _suggestedSizes.map((size) {
+            final selected = variant.hasSize(size);
+
+            return FilterChip(
+              label: Text(size),
+              selected: selected,
+              showCheckmark: true,
+              selectedColor: primaryColor.withValues(alpha: 0.14),
+              checkmarkColor: primaryColor,
+              onSelected: _isLoading
+                  ? null
+                  : (value) {
+                      setState(() {
+                        if (value) {
+                          variant.addSize(size);
+                        } else {
+                          variant.removeSize(size);
+                        }
+                      });
+                    },
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: _isLoading ? null : () => _addCustomSize(index),
+          icon: const Icon(Icons.add),
+          label: const Text('إضافة مقاس مخصص'),
+        ),
+        if (variant.sizes.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
+            ),
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(12),
+                    ),
+                  ),
+                  child: const Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'المقاس',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      Text(
+                        'الكمية المتاحة',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                ),
+                ...variant.sizes.map((size) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            size.name,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 100,
+                          height: 42,
+                          child: TextField(
+                            controller: size.quantityController,
+                            enabled: !_isLoading,
+                            keyboardType: TextInputType.number,
+                            textAlign: TextAlign.center,
+                            decoration: InputDecoration(
+                              hintText: '0',
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: _isLoading
+                              ? null
+                              : () {
+                                  setState(() {
+                                    variant.removeSize(size.name);
+                                  });
+                                },
+                          icon: const Icon(
+                            Icons.close,
+                            color: Colors.red,
+                            size: 20,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -563,7 +994,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
       elevation: 0,
       color: colors.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         side: BorderSide(
           color: colors.outline.withValues(alpha: 0.2),
         ),
@@ -589,7 +1020,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    l.colorVariant(index + 1),
+                    variant.colorNameController.text.isEmpty
+                        ? 'اللون ${index + 1}'
+                        : variant.colorNameController.text,
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -609,70 +1042,81 @@ class _AddProductScreenState extends State<AddProductScreen> {
               ],
             ),
             const SizedBox(height: 16),
-            TextFormField(
-              controller: variant.colorNameController,
-              enabled: !_isLoading && !_isPickingImages,
-              decoration: InputDecoration(
-                labelText: l.colorName,
-                hintText: l.colorNameExample,
-                prefixIcon: const Icon(Icons.palette_outlined),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+            InkWell(
+              onTap: _isLoading
+                  ? null
+                  : () => _showColorPicker(index),
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: colors.outlineVariant,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: _colorFromHex(
+                          variant.colorHexController.text,
+                        ),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.grey.withValues(alpha: 0.5),
+                          width: 1.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'لون المنتج',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            variant.colorNameController.text.isEmpty
+                                ? 'اضغط لاختيار اللون'
+                                : variant.colorNameController.text,
+                            style: TextStyle(
+                              color: colors.onSurfaceVariant,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.keyboard_arrow_down,
+                      color: primaryColor,
+                    ),
+                  ],
                 ),
               ),
             ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: variant.colorHexController,
-                    enabled: !_isLoading && !_isPickingImages,
-                    onChanged: (_) {
-                      setState(() {});
-                    },
-                    decoration: InputDecoration(
-                      labelText: l.colorHex,
-                      hintText: '#000000',
-                      prefixIcon: const Icon(
-                        Icons.color_lens_outlined,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: _colorFromHex(
-                      variant.colorHexController.text,
-                    ),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: colors.outline.withValues(alpha: 0.5),
-                      width: 2,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 22),
+            _buildSizeSection(index),
+            const SizedBox(height: 24),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  l.colorImages,
-                  style: const TextStyle(
-                    fontSize: 15,
+                const Text(
+                  'صور اللون',
+                  style: TextStyle(
+                    fontSize: 16,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 Text(
-                  l.imagesCount(variant.images.length),
+                  '${variant.images.length} صورة',
                   style: TextStyle(
                     fontSize: 12,
                     color: colors.onSurfaceVariant,
@@ -689,15 +1133,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   color: colors.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Column(
+                child: const Column(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.add_photo_alternate_outlined,
                       size: 38,
                       color: Colors.grey,
                     ),
-                    const SizedBox(height: 8),
-                    Text(l.noImagesAdded),
+                    SizedBox(height: 8),
+                    Text('لم تتم إضافة صور لهذا اللون'),
                   ],
                 ),
               )
@@ -708,11 +1152,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 itemCount: variant.images.length,
                 gridDelegate:
                     const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
-                  childAspectRatio: 0.85,
-                ),
+                      crossAxisCount: 3,
+                      crossAxisSpacing: 8,
+                      mainAxisSpacing: 8,
+                      childAspectRatio: 0.85,
+                    ),
                 itemBuilder: (context, imageIndex) {
                   final image = variant.images[imageIndex];
 
@@ -733,9 +1177,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           child: InkWell(
                             onTap: _isLoading || _isPickingImages
                                 ? null
-                                : () {
-                                    _removeImage(index, imageIndex);
-                                  },
+                                : () => _removeImage(index, imageIndex),
                             customBorder: const CircleBorder(),
                             child: const Padding(
                               padding: EdgeInsets.all(5),
@@ -760,9 +1202,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 onPressed: _isLoading || _isPickingImages
                     ? null
                     : () => _pickImages(index),
-                icon: const Icon(
-                  Icons.add_photo_alternate_outlined,
-                ),
+                icon: const Icon(Icons.add_photo_alternate_outlined),
                 label: Text(
                   _isPickingImages
                       ? l.openingGallery
@@ -789,9 +1229,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
       appBar: AppBar(
         title: Text(
           _isEditing ? l.editProduct : l.addProduct,
-          style: const TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
+          style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
       ),
@@ -819,14 +1257,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 controller: _priceController,
                 label: l.price,
                 icon: Icons.attach_money,
-                keyboardType:
-                    const TextInputType.numberWithOptions(
+                keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
                 validator: (value) {
-                  final price = double.tryParse(
-                    value?.trim() ?? '',
-                  );
+                  final price = double.tryParse(value?.trim() ?? '');
 
                   if (price == null || price <= 0) {
                     return l.validPrice;
@@ -841,6 +1276,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 label: l.description,
                 icon: Icons.description_outlined,
                 maxLines: 4,
+                hint: 'اكتب وصف المنتج بالعربي',
               ),
               const SizedBox(height: 12),
               Row(
@@ -866,11 +1302,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                l.addAvailableColorsDescription,
+                'أضف ألوان المنتج، وحدد المقاسات والكميات والصور الخاصة بكل لون.',
                 style: TextStyle(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurfaceVariant,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontSize: 13,
                 ),
               ),
@@ -887,7 +1321,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       ? null
                       : _addVariant,
                   icon: const Icon(Icons.add),
-                  label: Text(l.addAnotherColor),
+                  label: const Text('إضافة لون آخر'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: primaryColor,
                     side: const BorderSide(
@@ -925,9 +1359,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           ),
                         )
                       : Text(
-                          _isEditing
-                              ? l.saveChanges
-                              : l.addProduct,
+                          _isEditing ? l.saveChanges : l.addProduct,
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
@@ -944,6 +1376,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
   }
 }
 
+class _ColorOption {
+  final String name;
+  final Color color;
+
+  const _ColorOption(this.name, this.color);
+}
+
 class _VariantImageDraft {
   final XFile? file;
   final Uint8List? bytes;
@@ -956,24 +1395,158 @@ class _VariantImageDraft {
   });
 }
 
+class _SizeDraft {
+  final String name;
+  final TextEditingController quantityController;
+
+  _SizeDraft({
+    required this.name,
+    int quantity = 0,
+  }) : quantityController = TextEditingController(
+         text: quantity.toString(),
+       );
+
+  void dispose() {
+    quantityController.dispose();
+  }
+}
+
 class _VariantDraft {
   final TextEditingController colorNameController;
   final TextEditingController colorHexController;
 
   final List<_VariantImageDraft> images;
+  final List<_SizeDraft> sizes = [];
 
   _VariantDraft({
     required String colorName,
     required String colorHex,
     List<_VariantImageDraft>? images,
-  })  : colorNameController =
-            TextEditingController(text: colorName),
-        colorHexController =
-            TextEditingController(text: colorHex),
-        images = images ?? [];
+    List<ProductSize>? sizes,
+  }) : colorNameController = TextEditingController(text: colorName),
+       colorHexController = TextEditingController(text: colorHex),
+       images = images ?? [] {
+    for (final size in sizes ?? []) {
+      this.sizes.add(
+        _SizeDraft(
+          name: size.name,
+          quantity: size.quantity,
+        ),
+      );
+    }
+  }
+
+  bool hasSize(String name) {
+    return sizes.any(
+      (size) => size.name.toLowerCase() == name.toLowerCase(),
+    );
+  }
+
+  void addSize(String name) {
+    if (hasSize(name)) return;
+
+    sizes.add(_SizeDraft(name: name));
+  }
+
+  void removeSize(String name) {
+    final index = sizes.indexWhere(
+      (size) => size.name.toLowerCase() == name.toLowerCase(),
+    );
+
+    if (index == -1) return;
+
+    sizes.removeAt(index).dispose();
+  }
 
   void dispose() {
     colorNameController.dispose();
     colorHexController.dispose();
+
+    for (final size in sizes) {
+      size.dispose();
+    }
+  }
+}
+
+class _CustomColorDialog extends StatefulWidget {
+  const _CustomColorDialog();
+
+  @override
+  State<_CustomColorDialog> createState() => _CustomColorDialogState();
+}
+
+class _CustomColorDialogState extends State<_CustomColorDialog> {
+  double _red = 0;
+  double _green = 0;
+  double _blue = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Color.fromARGB(
+      255,
+      _red.round(),
+      _green.round(),
+      _blue.round(),
+    );
+
+    return AlertDialog(
+      title: const Text('اختيار لون مخصص'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 90,
+              height: 90,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.grey),
+              ),
+            ),
+            const SizedBox(height: 20),
+            _buildSlider('أحمر', _red, (value) {
+              setState(() => _red = value);
+            }),
+            _buildSlider('أخضر', _green, (value) {
+              setState(() => _green = value);
+            }),
+            _buildSlider('أزرق', _blue, (value) {
+              setState(() => _blue = value);
+            }),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('إلغاء'),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.pop(context, color),
+          child: const Text('اختيار اللون'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSlider(
+    String label,
+    double value,
+    ValueChanged<double> onChanged,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('$label: ${value.round()}'),
+        Slider(
+          value: value,
+          min: 0,
+          max: 255,
+          divisions: 255,
+          onChanged: onChanged,
+        ),
+      ],
+    );
   }
 }
