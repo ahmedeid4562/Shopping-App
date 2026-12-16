@@ -1,53 +1,49 @@
 import 'package:flutter/material.dart';
+import 'package:shopping_app/core/constants/app_colors.dart';
 import 'package:shopping_app/l10n/app_localizations.dart';
 
 import '../../../data/api/favorite_api.dart';
 import '../../../data/model/product_model.dart';
 import '../widgets/product_card.dart';
 
-class FavoritesScreen extends StatelessWidget {
+class FavoritesScreen extends StatefulWidget {
   const FavoritesScreen({super.key});
 
   @override
+  State<FavoritesScreen> createState() => _FavoritesScreenState();
+}
+
+class _FavoritesScreenState extends State<FavoritesScreen> {
+  // الـ stream بيتعمل مرة واحدة مش مع كل build
+  late Stream<List<ProductModel>> _favorites = FavoriteApi().watchFavorites();
+
+  void _retry() {
+    setState(() => _favorites = FavoriteApi().watchFavorites());
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final l = AppLocalizations.of(context)!;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          l.myFavorites,
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-      ),
+      appBar: AppBar(title: Text(l.myFavorites), centerTitle: true),
       body: StreamBuilder<List<ProductModel>>(
-        stream: FavoriteApi().watchFavorites(),
+        stream: _favorites,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(
+              child: CircularProgressIndicator(color: AppColors.primaryColor),
+            );
           }
 
           if (snapshot.hasError) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.error_outline, size: 55, color: Colors.red),
-                  const SizedBox(height: 12),
-                  Text(l.failedToLoadFavorites),
-                  const SizedBox(height: 15),
-                  ElevatedButton(
-                    onPressed: () {
-                      Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const FavoritesScreen(),
-                        ),
-                      );
-                    },
-                    child: Text(l.tryAgain),
-                  ),
-                ],
+            return _buildMessage(
+              Icons.error_outline,
+              l.failedToLoadFavorites,
+              action: ElevatedButton.icon(
+                onPressed: _retry,
+                icon: const Icon(Icons.refresh),
+                label: Text(l.tryAgain),
               ),
             );
           }
@@ -55,30 +51,10 @@ class FavoritesScreen extends StatelessWidget {
           final favorites = snapshot.data ?? [];
 
           if (favorites.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.favorite_border,
-                    size: 85,
-                    color: colors.onSurfaceVariant,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    l.noFavoritesYet,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    l.addProductsToFavorites,
-                    style: TextStyle(color: colors.onSurfaceVariant),
-                  ),
-                ],
-              ),
+            return _buildMessage(
+              Icons.favorite_border,
+              l.noFavoritesYet,
+              subtitle: l.addProductsToFavorites,
             );
           }
 
@@ -91,11 +67,49 @@ class FavoritesScreen extends StatelessWidget {
               crossAxisSpacing: 15,
               mainAxisExtent: 280,
             ),
-            itemBuilder: (context, index) {
-              return ProductCard(product: favorites[index]);
-            },
+            itemBuilder: (context, index) =>
+                ProductCard(product: favorites[index]),
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildMessage(
+    IconData icon,
+    String title, {
+    String? subtitle,
+    Widget? action,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          children: [
+            CircleAvatar(
+              radius: 55,
+              backgroundColor: AppColors.primaryColor.withValues(alpha: 0.1),
+              child: Icon(icon, size: 55, color: AppColors.primaryColor),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+            if (subtitle != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: colors.onSurfaceVariant, height: 1.5),
+              ),
+            ],
+            if (action != null) ...[const SizedBox(height: 20), action],
+          ],
+        ),
       ),
     );
   }

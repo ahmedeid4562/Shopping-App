@@ -41,11 +41,12 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _login() async {
+    final strings = l;
     final email = _emailController.text.trim();
     final password = _passwordController.text;
 
     if (email.isEmpty || password.isEmpty) {
-      _showMessage(l.loginEnterEmailAndPassword);
+      _showMessage(strings.loginEnterEmailAndPassword);
       return;
     }
 
@@ -57,10 +58,8 @@ class _LoginScreenState extends State<LoginScreen> {
         password: password,
       );
 
-      final user = credential.user;
-
-      if (user == null) {
-        throw Exception(l.loginUnableToSignIn);
+      if (credential.user == null) {
+        throw Exception(strings.loginUnableToSignIn);
       }
 
       final isAdmin = await _authApi.isAdmin();
@@ -73,13 +72,15 @@ class _LoginScreenState extends State<LoginScreen> {
         (route) => false,
       );
     } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+
       if (e.code == 'email-not-verified') {
         _showVerificationDialog(email, password);
       } else {
-        _showMessage(_getAuthErrorMessage(e.code));
+        _showMessage(_getAuthErrorMessage(e.code, strings));
       }
     } catch (e) {
-      _showMessage(l.somethingWentWrong);
+      _showMessage(strings.somethingWentWrong);
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -87,27 +88,27 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  String _getAuthErrorMessage(String code) {
+  String _getAuthErrorMessage(String code, AppLocalizations strings) {
     switch (code) {
       case 'invalid-email':
-        return l.loginInvalidEmail;
+        return strings.loginInvalidEmail;
 
       case 'user-not-found':
       case 'wrong-password':
       case 'invalid-credential':
-        return l.loginIncorrectEmailOrPassword;
+        return strings.loginIncorrectEmailOrPassword;
 
       case 'user-disabled':
-        return l.loginAccountDisabled;
+        return strings.loginAccountDisabled;
 
       case 'too-many-requests':
-        return l.loginTooManyAttempts;
+        return strings.loginTooManyAttempts;
 
       case 'network-request-failed':
-        return l.loginCheckInternetConnection;
+        return strings.loginCheckInternetConnection;
 
       default:
-        return l.loginFailedTryAgain;
+        return strings.loginFailedTryAgain;
     }
   }
 
@@ -147,28 +148,29 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _resendVerificationEmail(String email, String password) async {
+    final strings = l;
     setState(() => _isLoading = true);
 
     try {
       await _authApi.resendVerificationEmail(email: email, password: password);
 
-      _showMessage(l.loginVerificationEmailSent);
+      _showMessage(strings.loginVerificationEmailSent);
     } on FirebaseAuthException catch (e) {
       if (e.code == 'email-already-verified') {
-        _showMessage(l.loginEmailAlreadyVerified);
+        _showMessage(strings.loginEmailAlreadyVerified);
       } else if (e.code == 'too-many-requests') {
-        _showMessage(l.loginWaitBeforeRequestingEmail);
+        _showMessage(strings.loginWaitBeforeRequestingEmail);
       } else if (e.code == 'invalid-credential' ||
           e.code == 'wrong-password' ||
           e.code == 'user-not-found') {
-        _showMessage(l.loginIncorrectEmailOrPassword);
+        _showMessage(strings.loginIncorrectEmailOrPassword);
       } else if (e.code == 'network-request-failed') {
-        _showMessage(l.loginCheckInternetConnection);
+        _showMessage(strings.loginCheckInternetConnection);
       } else {
-        _showMessage(l.loginCouldNotSendVerificationEmail);
+        _showMessage(strings.loginCouldNotSendVerificationEmail);
       }
     } catch (e) {
-      _showMessage(l.somethingWentWrong);
+      _showMessage(strings.somethingWentWrong);
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -177,6 +179,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _googleLogin() async {
+    final strings = l;
     setState(() => _isGoogleLoading = true);
 
     try {
@@ -192,9 +195,9 @@ class _LoginScreenState extends State<LoginScreen> {
         (route) => false,
       );
     } on FirebaseAuthException catch (e) {
-      _showMessage(_getAuthErrorMessage(e.code));
+      _showMessage(_getAuthErrorMessage(e.code, strings));
     } catch (e) {
-      _showMessage(l.loginGoogleFailed);
+      _showMessage(strings.loginGoogleFailed);
     } finally {
       if (mounted) {
         setState(() => _isGoogleLoading = false);
@@ -203,30 +206,31 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _forgotPassword() async {
+    final strings = l;
     final email = _emailController.text.trim();
 
     if (email.isEmpty) {
-      _showMessage(l.loginEnterEmailFirst);
+      _showMessage(strings.loginEnterEmailFirst);
       return;
     }
 
     try {
       await _authApi.resetPassword(email);
 
-      _showMessage(l.loginPasswordResetEmailSent);
+      _showMessage(strings.loginPasswordResetEmailSent);
     } on FirebaseAuthException catch (e) {
-      _showMessage(_getAuthErrorMessage(e.code));
+      _showMessage(_getAuthErrorMessage(e.code, strings));
     } catch (e) {
-      _showMessage(l.loginCouldNotSendPasswordResetEmail);
+      _showMessage(strings.loginCouldNotSendPasswordResetEmail);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final localizations = l;
+    final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
-      backgroundColor: Colors.white,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -239,29 +243,26 @@ class _LoginScreenState extends State<LoginScreen> {
                   size: 75,
                   color: primaryColor,
                 ),
-
                 const SizedBox(height: 20),
-
                 Text(
                   localizations.loginWelcomeBack,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 29,
                     fontWeight: FontWeight.bold,
-                    color: Colors.black,
+                    color: colors.onSurface,
                   ),
                 ),
-
                 const SizedBox(height: 8),
-
                 Text(
                   localizations.loginSubtitle,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 15, color: Colors.grey),
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
-
                 const SizedBox(height: 40),
-
                 TextField(
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
@@ -273,9 +274,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 20),
-
                 TextField(
                   controller: _passwordController,
                   obscureText: _obscurePassword,
@@ -299,9 +298,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 10),
-
                 Align(
                   alignment: AlignmentDirectional.centerEnd,
                   child: TextButton(
@@ -312,9 +309,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 15),
-
                 SizedBox(
                   height: 55,
                   child: ElevatedButton(
@@ -322,6 +317,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: primaryColor,
                       foregroundColor: Colors.white,
+                      disabledBackgroundColor: primaryColor.withValues(
+                        alpha: 0.6,
+                      ),
+                      disabledForegroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -337,9 +336,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                   ),
                 ),
-
                 const SizedBox(height: 25),
-
                 Row(
                   children: [
                     const Expanded(child: Divider()),
@@ -347,15 +344,13 @@ class _LoginScreenState extends State<LoginScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: Text(
                         localizations.loginOr,
-                        style: const TextStyle(color: Colors.grey),
+                        style: TextStyle(color: colors.onSurfaceVariant),
                       ),
                     ),
                     const Expanded(child: Divider()),
                   ],
                 ),
-
                 const SizedBox(height: 25),
-
                 SizedBox(
                   height: 55,
                   child: OutlinedButton.icon(
@@ -375,29 +370,24 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                     label: Text(
                       localizations.loginContinueWithGoogle,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        color: Colors.black87,
-                      ),
+                      style: TextStyle(fontSize: 16, color: colors.onSurface),
                     ),
                     style: OutlinedButton.styleFrom(
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      side: const BorderSide(color: Colors.grey),
+                      side: BorderSide(color: colors.outline),
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 30),
-
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Flexible(
                       child: Text(
                         localizations.loginNoAccount,
-                        style: const TextStyle(color: Colors.grey),
+                        style: TextStyle(color: colors.onSurfaceVariant),
                       ),
                     ),
                     GestureDetector(

@@ -13,6 +13,14 @@ class CartScreen extends StatelessWidget {
 
   static const Color primaryColor = Color(0xFF385CF2);
 
+  Color _parseColor(String hex) {
+    try {
+      return Color(int.parse('FF${hex.replaceAll('#', '')}', radix: 16));
+    } catch (_) {
+      return Colors.grey;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
@@ -86,6 +94,8 @@ class CartScreen extends StatelessWidget {
     BuildContext context,
     AppLocalizations l,
   ) async {
+    final cubit = context.read<CartCubit>();
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -109,12 +119,14 @@ class CartScreen extends StatelessWidget {
       },
     );
 
-    if (confirmed == true && context.mounted) {
-      await context.read<CartCubit>().clearCart();
+    if (confirmed == true) {
+      await cubit.clearCart();
     }
   }
 
   Widget _buildEmptyCart(BuildContext context, AppLocalizations l) {
+    final colors = Theme.of(context).colorScheme;
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -124,7 +136,7 @@ class CartScreen extends StatelessWidget {
             Icon(
               Icons.shopping_cart_outlined,
               size: 90,
-              color: Colors.grey.shade400,
+              color: colors.outline,
             ),
             const SizedBox(height: 20),
             Text(
@@ -136,7 +148,7 @@ class CartScreen extends StatelessWidget {
             Text(
               l.emptyCartDescription,
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey.shade600),
+              style: TextStyle(color: colors.onSurfaceVariant),
             ),
           ],
         ),
@@ -149,6 +161,7 @@ class CartScreen extends StatelessWidget {
     CartLoaded state,
     AppLocalizations l,
   ) {
+    final theme = Theme.of(context);
     final products = state.products;
 
     return Column(
@@ -166,7 +179,7 @@ class CartScreen extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
+            color: theme.cardColor,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
             boxShadow: [
               BoxShadow(
@@ -180,20 +193,25 @@ class CartScreen extends StatelessWidget {
             top: false,
             child: Column(
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      '${state.totalQuantity} ${l.items}',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    '${state.totalQuantity} ${l.items}',
+                    style: TextStyle(
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
-                    Text(
-                      l.totalAmount,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l.totalAmount,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                     Text(
@@ -250,6 +268,7 @@ class CartScreen extends StatelessWidget {
   ) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final canIncrease = product.quantity < product.stockLimit;
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -302,9 +321,44 @@ class CartScreen extends StatelessWidget {
                     fontSize: 15,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 7),
+                if (product.selectedColorName.isNotEmpty)
+                  Row(
+                    children: [
+                      Container(
+                        width: 14,
+                        height: 14,
+                        decoration: BoxDecoration(
+                          color: _parseColor(product.selectedColorHex),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: colors.outlineVariant),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          product.selectedColorName,
+                          style: TextStyle(
+                            color: colors.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                if (product.selectedSize.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    l.sizeLabel(product.selectedSize),
+                    style: TextStyle(
+                      color: colors.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 7),
                 Text(
-                  '\$${product.totalPrice.toStringAsFixed(2)}',
+                  '\$${product.price.toStringAsFixed(2)}',
                   style: const TextStyle(
                     color: primaryColor,
                     fontWeight: FontWeight.bold,
@@ -332,16 +386,23 @@ class CartScreen extends StatelessWidget {
                     ),
                     _quantityButton(
                       icon: Icons.add,
-                      onPressed: product.quantity >= 999
-                          ? null
-                          : () {
+                      onPressed: canIncrease
+                          ? () {
                               context.read<CartCubit>().increaseQuantity(
                                 product,
                               );
-                            },
+                            }
+                          : null,
                     ),
                   ],
                 ),
+                if (!canIncrease) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    l.maxQuantityReached,
+                    style: const TextStyle(color: Colors.orange, fontSize: 10),
+                  ),
+                ],
               ],
             ),
           ),

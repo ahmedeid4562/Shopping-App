@@ -1,7 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:shopping_app/l10n/app_localizations.dart';
+import 'package:shopping_app/core/theme/locale_controller.dart';
 
+import '../../../../data/api/auth_api.dart';
 import '../../../../data/api/order_api.dart';
 
 import '../widgets/admin_order_card.dart';
@@ -19,9 +21,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   static const Color primaryColor = Color(0xFF385CF2);
 
   final OrderApi _orderApi = OrderApi();
+  final AuthApi _authApi = AuthApi();
 
   late Future<bool> _adminAccessFuture;
   late final Stream<List<Map<String, dynamic>>> _ordersStream;
+
+  bool _isLoggingOut = false;
 
   AppLocalizations get l => AppLocalizations.of(context)!;
 
@@ -38,9 +43,71 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     if (user == null) return false;
 
     final token = await user.getIdTokenResult(true);
-    final claims = token.claims;
 
-    return claims != null && claims['admin'] == true;
+    return token.claims?['admin'] == true;
+  }
+
+  Future<void> _logoutAdmin() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(
+            l.logout,
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          content: Text(l.logoutConfirmation),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(l.cancel),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
+              ),
+              child: Text(l.logout),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _isLoggingOut = true;
+    });
+
+    try {
+      await _authApi.signOut();
+
+      if (!mounted) return;
+
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        '/login',
+        (route) => false,
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoggingOut = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l.somethingWentWrong),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  void _changeLanguage(String languageCode) {
+    LocaleController.instance.changeLocale(languageCode);
   }
 
   String _getLocalizedStatus(String status) {
@@ -179,7 +246,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                               newPassword.isEmpty ||
                               confirmPassword.isEmpty) {
                             ScaffoldMessenger.of(dialogContext).showSnackBar(
-                              SnackBar(content: Text(dialogL.fillAllFields)),
+                              SnackBar(
+                                content: Text(dialogL.fillAllFields),
+                              ),
                             );
                             return;
                           }
@@ -205,7 +274,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           if (currentPassword == newPassword) {
                             ScaffoldMessenger.of(dialogContext).showSnackBar(
                               SnackBar(
-                                content: Text(dialogL.newPasswordDifferent),
+                                content: Text(
+                                  dialogL.newPasswordDifferent,
+                                ),
                               ),
                             );
                             return;
@@ -216,12 +287,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           });
 
                           try {
-                            final credential = EmailAuthProvider.credential(
+                            final credential =
+                                EmailAuthProvider.credential(
                               email: user.email!,
                               password: currentPassword,
                             );
 
-                            await user.reauthenticateWithCredential(credential);
+                            await user.reauthenticateWithCredential(
+                              credential,
+                            );
 
                             await user.updatePassword(newPassword);
 
@@ -233,7 +307,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text(l.passwordChangedSuccessfully),
+                                content: Text(
+                                  l.passwordChangedSuccessfully,
+                                ),
                                 backgroundColor: Colors.green,
                               ),
                             );
@@ -249,16 +325,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             switch (e.code) {
                               case 'wrong-password':
                               case 'invalid-credential':
-                                message = dialogL.incorrectCurrentPassword;
+                                message =
+                                    dialogL.incorrectCurrentPassword;
                                 break;
                               case 'weak-password':
-                                message = dialogL.chooseStrongerPassword;
+                                message =
+                                    dialogL.chooseStrongerPassword;
                                 break;
                               case 'requires-recent-login':
                                 message = dialogL.pleaseLoginAgain;
                                 break;
                               default:
-                                message = dialogL.somethingWentWrong;
+                                message =
+                                    dialogL.somethingWentWrong;
                             }
 
                             ScaffoldMessenger.of(dialogContext).showSnackBar(
@@ -276,7 +355,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
                             ScaffoldMessenger.of(dialogContext).showSnackBar(
                               SnackBar(
-                                content: Text(dialogL.somethingWentWrong),
+                                content: Text(
+                                  dialogL.somethingWentWrong,
+                                ),
                                 backgroundColor: Colors.red,
                               ),
                             );
@@ -309,7 +390,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     confirmPasswordController.dispose();
   }
 
-  Future<void> _updateStatus(Map<String, dynamic> order, String status) async {
+  Future<void> _updateStatus(
+    Map<String, dynamic> order,
+    String status,
+  ) async {
     try {
       final userId = order['userId']?.toString();
       final orderId = order['id']?.toString();
@@ -351,14 +435,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   void _openManageProducts() {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const ManageProductsScreen()),
+      MaterialPageRoute(
+        builder: (_) => const ManageProductsScreen(),
+      ),
     );
   }
 
   void _openManageCoupons() {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const ManageCouponsScreen()),
+      MaterialPageRoute(
+        builder: (_) => const ManageCouponsScreen(),
+      ),
     );
   }
 
@@ -372,48 +460,87 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         ),
         centerTitle: true,
         actions: [
+          PopupMenuButton<String>(
+            tooltip: l.changeLanguage,
+            icon: const Icon(Icons.language),
+            onSelected: _changeLanguage,
+            itemBuilder: (context) => [
+              PopupMenuItem<String>(
+                value: 'ar',
+                child: Row(
+                  children: [
+                    const Text('🇪🇬'),
+                    const SizedBox(width: 10),
+                    Text(l.arabic),
+                  ],
+                ),
+              ),
+              PopupMenuItem<String>(
+                value: 'en',
+                child: Row(
+                  children: [
+                    const Text('🇬🇧'),
+                    const SizedBox(width: 10),
+                    Text(l.english),
+                  ],
+                ),
+              ),
+            ],
+          ),
           IconButton(
             tooltip: l.changePassword,
-            onPressed: _changeAdminPassword,
+            onPressed: _isLoggingOut ? null : _changeAdminPassword,
             icon: const Icon(Icons.lock_reset),
+          ),
+          IconButton(
+            tooltip: l.logout,
+            onPressed: _isLoggingOut ? null : _logoutAdmin,
+            icon: const Icon(Icons.logout),
           ),
           const SizedBox(width: 8),
         ],
       ),
-      body: FutureBuilder<bool>(
-        future: _adminAccessFuture,
-        builder: (context, accessSnapshot) {
-          if (accessSnapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
+      body: _isLoggingOut
+          ? const Center(
+              child: CircularProgressIndicator(),
+            )
+          : FutureBuilder<bool>(
+              future: _adminAccessFuture,
+              builder: (context, accessSnapshot) {
+                if (accessSnapshot.connectionState ==
+                    ConnectionState.waiting) {
+                  return const Center(
+                    child: CircularProgressIndicator(),
+                  );
+                }
 
-          if (accessSnapshot.hasError) {
-            return Center(
-              child: Text(
-                '${l.failedToVerifyAdminAccess}:\n'
-                '${accessSnapshot.error}',
-                textAlign: TextAlign.center,
-              ),
-            );
-          }
+                if (accessSnapshot.hasError) {
+                  return Center(
+                    child: Text(
+                      '${l.failedToVerifyAdminAccess}:\n'
+                      '${accessSnapshot.error}',
+                      textAlign: TextAlign.center,
+                    ),
+                  );
+                }
 
-          if (accessSnapshot.data != true) {
-            return Center(
-              child: Text(
-                '${l.accessDenied}\n'
-                '${l.adminPrivilegesRequired}',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            );
-          }
+                if (accessSnapshot.data != true) {
+                  return Center(
+                    child: Text(
+                      '${l.accessDenied}\n'
+                      '${l.adminPrivilegesRequired}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  );
+                }
 
-          return _buildDashboard();
-        },
-      ),
+                return _buildDashboard();
+              },
+            ),
     );
   }
 
@@ -430,7 +557,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             color: primaryColor.withValues(alpha: 0.08),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: primaryColor.withValues(alpha: 0.2)),
+              side: BorderSide(
+                color: primaryColor.withValues(alpha: 0.2),
+              ),
             ),
             child: ListTile(
               contentPadding: const EdgeInsets.symmetric(
@@ -458,7 +587,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ),
               subtitle: Text(
                 localizations.manageProductsSubtitle,
-                style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12),
+                style: TextStyle(
+                  color: colors.onSurfaceVariant,
+                  fontSize: 12,
+                ),
               ),
               trailing: const Icon(
                 Icons.arrow_forward_ios,
@@ -476,7 +608,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             color: Colors.orange.withValues(alpha: 0.08),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: Colors.orange.withValues(alpha: 0.2)),
+              side: BorderSide(
+                color: Colors.orange.withValues(alpha: 0.2),
+              ),
             ),
             child: ListTile(
               contentPadding: const EdgeInsets.symmetric(
@@ -504,7 +638,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ),
               subtitle: Text(
                 localizations.manageCouponsSubtitle,
-                style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12),
+                style: TextStyle(
+                  color: colors.onSurfaceVariant,
+                  fontSize: 12,
+                ),
               ),
               trailing: const Icon(
                 Icons.arrow_forward_ios,
@@ -532,8 +669,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 );
               }
 
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(child: CircularProgressIndicator());
+              if (snapshot.connectionState ==
+                  ConnectionState.waiting) {
+                return const Center(
+                  child: CircularProgressIndicator(),
+                );
               }
 
               final orders = snapshot.data ?? [];
@@ -628,7 +768,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     const SizedBox(height: 16),
                     if (orders.isEmpty)
                       Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 45),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 45,
+                        ),
                         child: Column(
                           children: [
                             const Icon(
@@ -678,7 +820,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.outline.withValues(alpha: 0.15)),
+        border: Border.all(
+          color: colors.outline.withValues(alpha: 0.15),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -687,11 +831,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           Icon(icon, color: color, size: 26),
           Text(
             '$value',
-            style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
+            style: const TextStyle(
+              fontSize: 23,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           Text(
             title,
-            style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
+            style: TextStyle(
+              fontSize: 12,
+              color: colors.onSurfaceVariant,
+            ),
           ),
         ],
       ),

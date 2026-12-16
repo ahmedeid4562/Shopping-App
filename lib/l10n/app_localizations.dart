@@ -377,7 +377,7 @@ abstract class AppLocalizations {
   /// No description provided for @logoutConfirmation.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to logout?'**
+  /// **'Are you sure you want to log out of the admin dashboard?'**
   String get logoutConfirmation;
 
   /// No description provided for @logoutFailed.
@@ -2671,6 +2671,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Explore a beautiful collection of women\'s clothing that combines elegance and beauty.'**
   String get womenOnboardingDescription;
+
+  /// No description provided for @changeLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Change Language'**
+  String get changeLanguage;
+
+  /// No description provided for @sizeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Size: {size}'**
+  String sizeLabel(String size);
+
+  /// No description provided for @maxQuantityReached.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum available quantity reached'**
+  String get maxQuantityReached;
 }
 
 class _AppLocalizationsDelegate

@@ -150,7 +150,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get somethingWentWrong => 'Something went wrong';
 
   @override
-  String get logoutConfirmation => 'Are you sure you want to logout?';
+  String get logoutConfirmation =>
+      'Are you sure you want to log out of the admin dashboard?';
 
   @override
   String get logoutFailed => 'Logout failed';
@@ -1380,4 +1381,15 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get womenOnboardingDescription =>
       'Explore a beautiful collection of women\'s clothing that combines elegance and beauty.';
+
+  @override
+  String get changeLanguage => 'Change Language';
+
+  @override
+  String sizeLabel(String size) {
+    return 'Size: $size';
+  }
+
+  @override
+  String get maxQuantityReached => 'Maximum available quantity reached';
 }

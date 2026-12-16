@@ -8,13 +8,45 @@ class CartApi {
   static const String _cartKey = 'shopping_cart';
 
   String _getProductKey(ProductModel product) {
-    final firestoreId = product.firestoreId;
+    final productId =
+        product.firestoreId?.isNotEmpty == true
+        ? product.firestoreId!
+        : product.id.toString();
 
-    if (firestoreId != null && firestoreId.isNotEmpty) {
-      return firestoreId;
+    return '$productId|${product.selectedColorName}|${product.selectedSize}';
+  }
+
+  int _getStockLimit(ProductModel product) {
+    if (product.availableStock >= 0) {
+      return product.availableStock;
     }
 
-    return product.id.toString();
+    if (product.hasVariants) {
+      if (product.selectedColorName.isNotEmpty) {
+        final variant = product.variants.firstWhere(
+          (item) => item.colorName == product.selectedColorName,
+          orElse: () => product.variants.first,
+        );
+
+        if (product.selectedSize.isNotEmpty) {
+          final size = variant.sizes.where(
+            (item) => item.name == product.selectedSize,
+          );
+
+          if (size.isNotEmpty) {
+            return size.first.quantity;
+          }
+        }
+
+        if (variant.sizes.isNotEmpty) {
+          return variant.totalStock;
+        }
+      }
+
+      return product.totalStock;
+    }
+
+    return product.quantity;
   }
 
   Future<List<ProductModel>> getCart() async {
@@ -51,16 +83,32 @@ class CartApi {
 
     final productKey = _getProductKey(product);
 
-    final index = cart.indexWhere((item) => _getProductKey(item) == productKey);
+    final index = cart.indexWhere(
+      (item) => _getProductKey(item) == productKey,
+    );
+
+    final stockLimit = _getStockLimit(product);
+
+    if (stockLimit <= 0) {
+      throw Exception('This product is out of stock');
+    }
 
     if (index != -1) {
       final currentProduct = cart[index];
 
+      final newQuantity = currentProduct.quantity + product.quantity;
+
       cart[index] = currentProduct.copyWith(
-        quantity: (currentProduct.quantity + product.quantity).clamp(1, 999),
+        quantity: newQuantity.clamp(1, stockLimit),
+        availableStock: stockLimit,
       );
     } else {
-      cart.add(product.copyWith(quantity: product.quantity.clamp(1, 999)));
+      cart.add(
+        product.copyWith(
+          quantity: product.quantity.clamp(1, stockLimit),
+          availableStock: stockLimit,
+        ),
+      );
     }
 
     await _saveCart(cart);
@@ -71,20 +119,30 @@ class CartApi {
 
     final productKey = _getProductKey(product);
 
-    final index = cart.indexWhere((item) => _getProductKey(item) == productKey);
+    final index = cart.indexWhere(
+      (item) => _getProductKey(item) == productKey,
+    );
 
     if (index == -1) return;
 
     if (quantity <= 0) {
       cart.removeAt(index);
     } else {
-      cart[index] = cart[index].copyWith(quantity: quantity.clamp(1, 999));
+      final stockLimit = _getStockLimit(cart[index]);
+
+      cart[index] = cart[index].copyWith(
+        quantity: quantity.clamp(1, stockLimit),
+      );
     }
 
     await _saveCart(cart);
   }
 
   Future<void> increaseQuantity(ProductModel product) async {
+    final stockLimit = _getStockLimit(product);
+
+    if (product.quantity >= stockLimit) return;
+
     await updateQuantity(product, product.quantity + 1);
   }
 
@@ -97,7 +155,9 @@ class CartApi {
 
     final productKey = _getProductKey(product);
 
-    cart.removeWhere((item) => _getProductKey(item) == productKey);
+    cart.removeWhere(
+      (item) => _getProductKey(item) == productKey,
+    );
 
     await _saveCart(cart);
   }
@@ -113,7 +173,9 @@ class CartApi {
   Future<void> removeFromCartByFirestoreId(String firestoreId) async {
     final cart = await getCart();
 
-    cart.removeWhere((product) => product.firestoreId == firestoreId);
+    cart.removeWhere(
+      (product) => product.firestoreId == firestoreId,
+    );
 
     await _saveCart(cart);
   }

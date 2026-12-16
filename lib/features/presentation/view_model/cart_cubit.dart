@@ -6,8 +6,8 @@ import 'cart_state.dart';
 
 class CartCubit extends Cubit<CartState> {
   CartCubit({CartApi? cartApi})
-    : _cartApi = cartApi ?? CartApi(),
-      super(const CartInitial()) {
+      : _cartApi = cartApi ?? CartApi(),
+        super(const CartInitial()) {
     loadCart();
   }
 
@@ -40,60 +40,55 @@ class CartCubit extends Cubit<CartState> {
   Future<void> addToCart(ProductModel product) async {
     try {
       await _cartApi.addToCart(product);
-
       await _refreshCart();
     } catch (e) {
       emit(CartError('Failed to add product: $e'));
+      await _refreshCart();
     }
   }
 
   Future<void> increaseQuantity(ProductModel product) async {
     try {
       await _cartApi.increaseQuantity(product);
-
       await _refreshCart();
     } catch (e) {
-      emit(CartError('Failed to increase quantity: $e'));
+      await _refreshCart();
     }
   }
 
   Future<void> decreaseQuantity(ProductModel product) async {
     try {
       await _cartApi.decreaseQuantity(product);
-
       await _refreshCart();
     } catch (e) {
-      emit(CartError('Failed to decrease quantity: $e'));
+      await _refreshCart();
     }
   }
 
   Future<void> updateQuantity(ProductModel product, int quantity) async {
     try {
       await _cartApi.updateQuantity(product, quantity);
-
       await _refreshCart();
     } catch (e) {
-      emit(CartError('Failed to update quantity: $e'));
+      await _refreshCart();
     }
   }
 
   Future<void> removeProduct(ProductModel product) async {
     try {
       await _cartApi.removeProduct(product);
-
       await _refreshCart();
     } catch (e) {
-      emit(CartError('Failed to remove product: $e'));
+      await _refreshCart();
     }
   }
 
   Future<void> removeFromCart(int productId) async {
     try {
       await _cartApi.removeFromCart(productId);
-
       await _refreshCart();
     } catch (e) {
-      emit(CartError('Failed to remove product: $e'));
+      await _refreshCart();
     }
   }
 

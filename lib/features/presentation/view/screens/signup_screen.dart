@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shopping_app/core/constants/app_colors.dart';
 import 'package:shopping_app/l10n/app_localizations.dart';
 
 import '../../../data/api/auth_api.dart';
@@ -13,21 +14,19 @@ class SignupScreen extends StatefulWidget {
 class _SignupScreenState extends State<SignupScreen> {
   final AuthApi _authApi = AuthApi();
 
-  final TextEditingController _nameController = TextEditingController();
-  final TextEditingController _emailController = TextEditingController();
-  final TextEditingController _passwordController = TextEditingController();
-  final TextEditingController _confirmPasswordController =
-      TextEditingController();
+  final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
 
   bool _isLoading = false;
   bool _isPasswordVisible = false;
   bool _isConfirmPasswordVisible = false;
 
-  static const Color primaryColor = Color(0xFF385CF2);
-
   Future<void> _signup() async {
-    final l = AppLocalizations.of(context)!;
+    if (_isLoading) return;
 
+    final l = AppLocalizations.of(context)!;
     final name = _nameController.text.trim();
     final email = _emailController.text.trim();
     final password = _passwordController.text;
@@ -63,8 +62,6 @@ class _SignupScreenState extends State<SignupScreen> {
 
       if (!mounted) return;
 
-      _showMessage(l.verificationEmailSent);
-
       await _showVerificationDialog(email);
 
       if (!mounted) return;
@@ -93,7 +90,7 @@ class _SignupScreenState extends State<SignupScreen> {
           ),
           icon: const Icon(
             Icons.mark_email_read_outlined,
-            color: primaryColor,
+            color: AppColors.primaryColor,
             size: 55,
           ),
           title: Text(l.verifyYourEmail, textAlign: TextAlign.center),
@@ -105,11 +102,9 @@ class _SignupScreenState extends State<SignupScreen> {
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(dialogContext);
-                },
+                onPressed: () => Navigator.pop(dialogContext),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: primaryColor,
+                  backgroundColor: AppColors.primaryColor,
                   foregroundColor: Colors.white,
                 ),
                 child: Text(l.gotIt),
@@ -122,33 +117,8 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  InputDecoration _inputDecoration({
-    required String hint,
-    required IconData icon,
-    Widget? suffix,
-  }) {
-    return InputDecoration(
-      hintText: hint,
-      prefixIcon: Icon(icon),
-      suffixIcon: suffix,
-      filled: true,
-      fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide.none,
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide.none,
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: primaryColor, width: 1.5),
-      ),
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
     );
   }
 
@@ -161,6 +131,56 @@ class _SignupScreenState extends State<SignupScreen> {
     super.dispose();
   }
 
+  Widget _buildField({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required IconData icon,
+    TextInputType? keyboardType,
+    TextCapitalization capitalization = TextCapitalization.none,
+    bool obscure = false,
+    VoidCallback? onToggle,
+    bool isLast = false,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+
+    OutlineInputBorder border(Color color, [double width = 1]) {
+      return OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: color, width: width),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: TextField(
+        controller: controller,
+        keyboardType: keyboardType,
+        textCapitalization: capitalization,
+        obscureText: obscure,
+        textInputAction: isLast ? TextInputAction.done : TextInputAction.next,
+        onSubmitted: isLast ? (_) => _signup() : null,
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: hint,
+          prefixIcon: Icon(icon),
+          suffixIcon: onToggle == null
+              ? null
+              : IconButton(
+                  onPressed: onToggle,
+                  icon: Icon(
+                    obscure ? Icons.visibility_off : Icons.visibility,
+                  ),
+                ),
+          filled: true,
+          fillColor: colors.surfaceContainerHighest.withValues(alpha: 0.4),
+          enabledBorder: border(colors.outlineVariant),
+          focusedBorder: border(AppColors.primaryColor, 1.8),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -168,158 +188,138 @@ class _SignupScreenState extends State<SignupScreen> {
     final l = AppLocalizations.of(context)!;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          l.signup,
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-        centerTitle: true,
-      ),
+      appBar: AppBar(title: Text(l.signup), centerTitle: true),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 430),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(
-                    Icons.shopping_bag_rounded,
-                    size: 65,
-                    color: primaryColor,
-                  ),
-                  const SizedBox(height: 20),
-                  Text(
-                    l.joinShoppingApp,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    l.createAccountDescription,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  Text(
-                    l.fullName,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _nameController,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: _inputDecoration(
-                      hint: l.enterFullName,
-                      icon: Icons.person_outline,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    l.emailAddress,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: _inputDecoration(
-                      hint: l.enterYourEmail,
-                      icon: Icons.email_outlined,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    l.password,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _passwordController,
-                    obscureText: !_isPasswordVisible,
-                    decoration: _inputDecoration(
-                      hint: l.createPassword,
-                      icon: Icons.lock_outline,
-                      suffix: IconButton(
-                        onPressed: () {
-                          setState(() {
-                            _isPasswordVisible = !_isPasswordVisible;
-                          });
-                        },
-                        icon: Icon(
-                          _isPasswordVisible
-                              ? Icons.visibility_off
-                              : Icons.visibility,
-                        ),
+                  Container(
+                    padding: const EdgeInsets.all(22),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [AppColors.primaryColor, Color(0xFF7188FF)],
+                        begin: AlignmentDirectional.topStart,
+                        end: AlignmentDirectional.bottomEnd,
                       ),
+                      borderRadius: BorderRadius.circular(24),
                     ),
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    l.confirmPassword,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _confirmPasswordController,
-                    obscureText: !_isConfirmPasswordVisible,
-                    decoration: _inputDecoration(
-                      hint: l.confirmYourPassword,
-                      icon: Icons.lock_outline,
-                      suffix: IconButton(
-                        onPressed: () {
-                          setState(() {
-                            _isConfirmPasswordVisible =
-                                !_isConfirmPasswordVisible;
-                          });
-                        },
-                        icon: Icon(
-                          _isConfirmPasswordVisible
-                              ? Icons.visibility_off
-                              : Icons.visibility,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.shopping_bag_rounded,
+                          size: 44,
+                          color: Colors.white,
                         ),
-                      ),
+                        const SizedBox(height: 14),
+                        Text(
+                          l.joinShoppingApp,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          l.createAccountDescription,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: Colors.white,
+                            height: 1.5,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 28),
+                  _buildField(
+                    controller: _nameController,
+                    label: l.fullName,
+                    hint: l.enterFullName,
+                    icon: Icons.person_outline,
+                    capitalization: TextCapitalization.words,
+                  ),
+                  _buildField(
+                    controller: _emailController,
+                    label: l.emailAddress,
+                    hint: l.enterYourEmail,
+                    icon: Icons.email_outlined,
+                    keyboardType: TextInputType.emailAddress,
+                  ),
+                  _buildField(
+                    controller: _passwordController,
+                    label: l.password,
+                    hint: l.createPassword,
+                    icon: Icons.lock_outline,
+                    obscure: !_isPasswordVisible,
+                    onToggle: () => setState(
+                      () => _isPasswordVisible = !_isPasswordVisible,
+                    ),
+                  ),
+                  _buildField(
+                    controller: _confirmPasswordController,
+                    label: l.confirmPassword,
+                    hint: l.confirmYourPassword,
+                    icon: Icons.lock_outline,
+                    obscure: !_isConfirmPasswordVisible,
+                    onToggle: () => setState(
+                      () => _isConfirmPasswordVisible =
+                          !_isConfirmPasswordVisible,
+                    ),
+                    isLast: true,
+                  ),
+                  const SizedBox(height: 8),
                   SizedBox(
-                    height: 54,
+                    height: 56,
                     child: ElevatedButton(
                       onPressed: _isLoading ? null : _signup,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: primaryColor,
+                        backgroundColor: AppColors.primaryColor,
                         foregroundColor: Colors.white,
+                        disabledBackgroundColor: AppColors.primaryColor
+                            .withValues(alpha: 0.6),
+                        elevation: 0,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(16),
                         ),
                       ),
                       child: _isLoading
-                          ? const CircularProgressIndicator(color: Colors.white)
+                          ? const SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                                color: Colors.white,
+                              ),
+                            )
                           : Text(
                               l.signup,
                               style: const TextStyle(
-                                fontSize: 16,
+                                fontSize: 17,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  const SizedBox(height: 16),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(l.alreadyHaveAccount),
+                      Text(
+                        l.alreadyHaveAccount,
+                        style: TextStyle(color: colors.onSurfaceVariant),
+                      ),
                       TextButton(
                         onPressed: () => Navigator.pop(context),
                         child: Text(
                           l.login,
                           style: const TextStyle(
-                            color: primaryColor,
+                            color: AppColors.primaryColor,
                             fontWeight: FontWeight.bold,
                           ),
                         ),

@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:shopping_app/core/constants/app_colors.dart';
 
 import '../../../../core/routes/app_routes.dart';
 import '../../../../core/theme/theme_controller.dart';
@@ -16,8 +17,6 @@ import 'about_app_screen.dart';
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
-  static const Color primaryColor = Color(0xFF385CF2);
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -25,13 +24,14 @@ class ProfileScreen extends StatelessWidget {
     final themeController = ThemeController.instance;
     final name = user?.displayName ?? l10n.user;
     final email = user?.email ?? l10n.noEmailAvailable;
+    final smallColor = Theme.of(context).textTheme.bodySmall?.color;
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.myProfile), centerTitle: true),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          _buildProfileHeader(name, email, user?.photoURL),
+          _buildProfileHeader(l10n, name, email, user?.photoURL),
           const SizedBox(height: 24),
           _buildSectionTitle(l10n.myAccount),
           _buildMenuItem(
@@ -39,12 +39,7 @@ class ProfileScreen extends StatelessWidget {
             icon: Icons.person_outline,
             title: l10n.editProfile,
             subtitle: l10n.updatePersonalInfo,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const EditProfileScreen()),
-              );
-            },
+            onTap: () => _open(context, const EditProfileScreen()),
           ),
           _buildMenuItem(
             context,
@@ -58,48 +53,32 @@ class ProfileScreen extends StatelessWidget {
             icon: Icons.shopping_bag_outlined,
             title: l10n.myOrders,
             subtitle: l10n.viewOrderHistory,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const OrdersScreen()),
-              );
-            },
+            onTap: () => _open(context, const OrdersScreen()),
           ),
           _buildMenuItem(
             context,
             icon: Icons.location_on_outlined,
             title: l10n.myAddresses,
             subtitle: l10n.manageAddresses,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const MyAddressesScreen()),
-              );
-            },
+            onTap: () => _open(context, const MyAddressesScreen()),
           ),
           _buildMenuItem(
             context,
             icon: Icons.payment_outlined,
             title: l10n.paymentMethods,
             subtitle: l10n.managePaymentOptions,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const PaymentMethodsScreen()),
-              );
-            },
+            onTap: () => _open(context, const PaymentMethodsScreen()),
           ),
           const AdminDashboardMenuItem(),
           const SizedBox(height: 24),
           _buildSectionTitle(l10n.preferences),
           AnimatedBuilder(
             animation: themeController,
-            builder: (context, child) {
+            builder: (context, _) {
               final isDark = themeController.isDarkMode;
 
-              return Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: _cardDecoration(context),
+              return _tileCard(
+                context,
                 child: SwitchListTile(
                   secondary: _buildIcon(Icons.dark_mode_outlined),
                   title: Text(l10n.darkMode),
@@ -109,7 +88,7 @@ class ProfileScreen extends StatelessWidget {
                         : l10n.lightAppearanceEnabled,
                   ),
                   value: isDark,
-                  activeThumbColor: primaryColor,
+                  activeThumbColor: AppColors.primaryColor,
                   onChanged: (value) => themeController.toggleTheme(value),
                 ),
               );
@@ -117,62 +96,28 @@ class ProfileScreen extends StatelessWidget {
           ),
           AnimatedBuilder(
             animation: LocaleController.instance,
-            builder: (context, child) {
-              final currentLocale =
-                  LocaleController.instance.locale.languageCode;
+            builder: (context, _) {
+              final code = LocaleController.instance.locale.languageCode;
 
-              return Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                decoration: _cardDecoration(context),
-                child: Row(
-                  children: [
-                    _buildIcon(Icons.language),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l10n.language,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 15,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            currentLocale == 'ar' ? l10n.arabic : l10n.english,
-                            style: TextStyle(
-                              color: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.color,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    DropdownButton<String>(
-                      value: currentLocale,
-                      underline: const SizedBox(),
-                      items: [
-                        DropdownMenuItem(
-                          value: 'en',
-                          child: Text(l10n.english),
-                        ),
-                        DropdownMenuItem(value: 'ar', child: Text(l10n.arabic)),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          LocaleController.instance.changeLocale(value);
-                        }
-                      },
-                    ),
-                  ],
+              return _tileCard(
+                context,
+                child: ListTile(
+                  leading: _buildIcon(Icons.language),
+                  title: Text(l10n.language),
+                  subtitle: Text(code == 'ar' ? l10n.arabic : l10n.english),
+                  trailing: DropdownButton<String>(
+                    value: code,
+                    underline: const SizedBox(),
+                    items: [
+                      DropdownMenuItem(value: 'en', child: Text(l10n.english)),
+                      DropdownMenuItem(value: 'ar', child: Text(l10n.arabic)),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        LocaleController.instance.changeLocale(value);
+                      }
+                    },
+                  ),
                 ),
               );
             },
@@ -182,12 +127,7 @@ class ProfileScreen extends StatelessWidget {
             icon: Icons.notifications_outlined,
             title: l10n.notifications,
             subtitle: l10n.manageNotifications,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const NotificationsScreen()),
-              );
-            },
+            onTap: () => _open(context, const NotificationsScreen()),
           ),
           const SizedBox(height: 24),
           _buildSectionTitle(l10n.support),
@@ -196,39 +136,26 @@ class ProfileScreen extends StatelessWidget {
             icon: Icons.help_outline,
             title: l10n.helpSupport,
             subtitle: l10n.getHelpAccount,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const HelpSupportScreen()),
-              );
-            },
+            onTap: () => _open(context, const HelpSupportScreen()),
           ),
           _buildMenuItem(
             context,
             icon: Icons.info_outline,
             title: l10n.aboutApp,
             subtitle: l10n.learnAboutApp,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const AboutAppScreen()),
-              );
-            },
+            onTap: () => _open(context, const AboutAppScreen()),
           ),
           const SizedBox(height: 24),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: () => _logout(context),
-              icon: const Icon(Icons.logout),
-              label: Text(l10n.logout),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 15),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
+          ElevatedButton.icon(
+            onPressed: () => _logout(context),
+            icon: const Icon(Icons.logout),
+            label: Text(l10n.logout),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 15),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
               ),
             ),
           ),
@@ -236,10 +163,7 @@ class ProfileScreen extends StatelessWidget {
           Center(
             child: Text(
               '${l10n.appTitle} v1.0.0',
-              style: TextStyle(
-                color: Theme.of(context).textTheme.bodySmall?.color,
-                fontSize: 12,
-              ),
+              style: TextStyle(color: smallColor, fontSize: 12),
             ),
           ),
         ],
@@ -247,75 +171,73 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildProfileHeader(String name, String email, String? photoUrl) {
-    return Builder(
-      builder: (context) {
-        final l10n = AppLocalizations.of(context)!;
+  void _open(BuildContext context, Widget screen) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+  }
 
-        return Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: primaryColor,
-            borderRadius: BorderRadius.circular(20),
+  Widget _buildProfileHeader(
+    AppLocalizations l10n,
+    String name,
+    String email,
+    String? photoUrl,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.primaryColor,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 35,
+            backgroundColor: Colors.white,
+            backgroundImage: photoUrl != null ? NetworkImage(photoUrl) : null,
+            child: photoUrl == null
+                ? Text(
+                    name.isNotEmpty ? name[0].toUpperCase() : 'U',
+                    style: const TextStyle(
+                      color: AppColors.primaryColor,
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  )
+                : null,
           ),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 35,
-                backgroundColor: Colors.white,
-                backgroundImage: photoUrl != null
-                    ? NetworkImage(photoUrl)
-                    : null,
-                child: photoUrl == null
-                    ? Text(
-                        name.isNotEmpty ? name[0].toUpperCase() : 'U',
-                        style: const TextStyle(
-                          color: primaryColor,
-                          fontSize: 28,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      )
-                    : null,
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 19,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      email,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      l10n.shoppingMember,
-                      style: const TextStyle(color: Colors.white, fontSize: 12),
-                    ),
-                  ],
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 19,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 5),
+                Text(
+                  email,
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  l10n.shoppingMember,
+                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                ),
+              ],
+            ),
           ),
-        );
-      },
+        ],
+      ),
     );
   }
 
   Widget _buildSectionTitle(String title) {
     return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 12, top: 8),
+      padding: const EdgeInsetsDirectional.only(start: 4, bottom: 12, top: 8),
       child: Text(
         title,
         style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
@@ -330,9 +252,8 @@ class ProfileScreen extends StatelessWidget {
     required String subtitle,
     required VoidCallback onTap,
   }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: _cardDecoration(context),
+    return _tileCard(
+      context,
       child: ListTile(
         leading: _buildIcon(icon),
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -347,248 +268,35 @@ class ProfileScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: primaryColor.withValues(alpha: 0.1),
+        color: AppColors.primaryColor.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Icon(icon, color: primaryColor, size: 22),
+      child: Icon(icon, color: AppColors.primaryColor, size: 22),
     );
   }
 
-  BoxDecoration _cardDecoration(BuildContext context) {
-    return BoxDecoration(
-      color: Theme.of(context).cardColor,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(
-        color: Theme.of(context).dividerColor.withValues(alpha: 0.2),
-      ),
-    );
-  }
-
-  Future<void> _changePassword(BuildContext context) async {
+  void _changePassword(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final user = FirebaseAuth.instance.currentUser;
+    final messenger = ScaffoldMessenger.of(context);
 
     if (user == null || user.email == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.pleaseLoginAgain)));
+      messenger.showSnackBar(SnackBar(content: Text(l10n.pleaseLoginAgain)));
       return;
     }
 
-    final hasPasswordProvider = user.providerData.any(
-      (provider) => provider.providerId == 'password',
-    );
-
-    if (!hasPasswordProvider) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.accountNoEmailPassword)));
+    if (!user.providerData.any((p) => p.providerId == 'password')) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.accountNoEmailPassword)),
+      );
       return;
     }
 
-    final currentPasswordController = TextEditingController();
-    final newPasswordController = TextEditingController();
-    final confirmPasswordController = TextEditingController();
-
-    bool currentVisible = false;
-    bool newVisible = false;
-    bool confirmVisible = false;
-    bool isLoading = false;
-
-    await showDialog(
+    showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (dialogContentContext, setDialogState) {
-            return AlertDialog(
-              title: Text(l10n.changePassword),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      controller: currentPasswordController,
-                      obscureText: !currentVisible,
-                      decoration: InputDecoration(
-                        labelText: l10n.currentPassword,
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            currentVisible
-                                ? Icons.visibility
-                                : Icons.visibility_off,
-                          ),
-                          onPressed: () {
-                            setDialogState(() {
-                              currentVisible = !currentVisible;
-                            });
-                          },
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: newPasswordController,
-                      obscureText: !newVisible,
-                      decoration: InputDecoration(
-                        labelText: l10n.newPassword,
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            newVisible
-                                ? Icons.visibility
-                                : Icons.visibility_off,
-                          ),
-                          onPressed: () {
-                            setDialogState(() {
-                              newVisible = !newVisible;
-                            });
-                          },
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: confirmPasswordController,
-                      obscureText: !confirmVisible,
-                      decoration: InputDecoration(
-                        labelText: l10n.confirmNewPassword,
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            confirmVisible
-                                ? Icons.visibility
-                                : Icons.visibility_off,
-                          ),
-                          onPressed: () {
-                            setDialogState(() {
-                              confirmVisible = !confirmVisible;
-                            });
-                          },
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: isLoading
-                      ? null
-                      : () => Navigator.pop(dialogContext),
-                  child: Text(l10n.cancel),
-                ),
-                ElevatedButton(
-                  onPressed: isLoading
-                      ? null
-                      : () async {
-                          final currentPassword = currentPasswordController.text
-                              .trim();
-                          final newPassword = newPasswordController.text.trim();
-                          final confirmPassword = confirmPasswordController.text
-                              .trim();
-
-                          String? errorMessage;
-
-                          if (currentPassword.isEmpty ||
-                              newPassword.isEmpty ||
-                              confirmPassword.isEmpty) {
-                            errorMessage = l10n.fillAllFields;
-                          } else if (newPassword.length < 6) {
-                            errorMessage = l10n.passwordMinLength;
-                          } else if (newPassword != confirmPassword) {
-                            errorMessage = l10n.passwordsDoNotMatch;
-                          } else if (currentPassword == newPassword) {
-                            errorMessage = l10n.newPasswordDifferent;
-                          }
-
-                          if (errorMessage != null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(errorMessage)),
-                            );
-                            return;
-                          }
-
-                          setDialogState(() {
-                            isLoading = true;
-                          });
-
-                          try {
-                            final credential = EmailAuthProvider.credential(
-                              email: user.email!,
-                              password: currentPassword,
-                            );
-
-                            await user.reauthenticateWithCredential(credential);
-
-                            await user.updatePassword(newPassword);
-
-                            if (!dialogContext.mounted) return;
-
-                            Navigator.pop(dialogContext);
-
-                            if (!context.mounted) return;
-
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(l10n.passwordChangedSuccessfully),
-                              ),
-                            );
-                          } on FirebaseAuthException catch (e) {
-                            String message;
-
-                            switch (e.code) {
-                              case 'wrong-password':
-                              case 'invalid-credential':
-                                message = l10n.incorrectCurrentPassword;
-                                break;
-                              case 'weak-password':
-                                message = l10n.chooseStrongerPassword;
-                                break;
-                              case 'requires-recent-login':
-                                message = l10n.pleaseLoginAgain;
-                                break;
-                              default:
-                                message = l10n.somethingWentWrong;
-                            }
-
-                            if (dialogContext.mounted) {
-                              setDialogState(() {
-                                isLoading = false;
-                              });
-
-                              ScaffoldMessenger.of(
-                                context,
-                              ).showSnackBar(SnackBar(content: Text(message)));
-                            }
-                          } catch (e) {
-                            if (dialogContext.mounted) {
-                              setDialogState(() {
-                                isLoading = false;
-                              });
-
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(l10n.somethingWentWrong),
-                                ),
-                              );
-                            }
-                          }
-                        },
-                  child: isLoading
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(l10n.changePassword),
-                ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (_) => _ChangePasswordDialog(user: user),
     );
-
-    currentPasswordController.dispose();
-    newPasswordController.dispose();
-    confirmPasswordController.dispose();
   }
 
   Future<void> _logout(BuildContext context) async {
@@ -596,25 +304,20 @@ class ProfileScreen extends StatelessWidget {
 
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: Text(l10n.logout),
-          content: Text(l10n.logoutConfirmation),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text(l10n.cancel),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(
-                l10n.logout,
-                style: const TextStyle(color: Colors.red),
-              ),
-            ),
-          ],
-        );
-      },
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.logout),
+        content: Text(l10n.logoutConfirmation),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(l10n.logout, style: const TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
     );
 
     if (confirm != true) return;
@@ -638,6 +341,153 @@ class ProfileScreen extends StatelessWidget {
   }
 }
 
+class _ChangePasswordDialog extends StatefulWidget {
+  const _ChangePasswordDialog({required this.user});
+
+  final User user;
+
+  @override
+  State<_ChangePasswordDialog> createState() => _ChangePasswordDialogState();
+}
+
+class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
+  // الترتيب: الحالية، الجديدة، التأكيد
+  final _controllers = List.generate(3, (_) => TextEditingController());
+  final _visible = [false, false, false];
+  bool _isLoading = false;
+
+  @override
+  void dispose() {
+    for (final controller in _controllers) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _submit() async {
+    final l10n = AppLocalizations.of(context)!;
+    final [current, newPassword, confirm] = _controllers
+        .map((controller) => controller.text)
+        .toList();
+
+    String? error;
+    if (current.isEmpty || newPassword.isEmpty || confirm.isEmpty) {
+      error = l10n.fillAllFields;
+    } else if (newPassword.length < 6) {
+      error = l10n.passwordMinLength;
+    } else if (newPassword != confirm) {
+      error = l10n.passwordsDoNotMatch;
+    } else if (current == newPassword) {
+      error = l10n.newPasswordDifferent;
+    }
+
+    if (error != null) {
+      _showMessage(error);
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    try {
+      await widget.user.reauthenticateWithCredential(
+        EmailAuthProvider.credential(
+          email: widget.user.email!,
+          password: current,
+        ),
+      );
+      await widget.user.updatePassword(newPassword);
+
+      if (!mounted) return;
+
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.pop(context);
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.passwordChangedSuccessfully)),
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+
+      setState(() => _isLoading = false);
+      _showMessage(switch (e.code) {
+        'wrong-password' ||
+        'invalid-credential' => l10n.incorrectCurrentPassword,
+        'weak-password' => l10n.chooseStrongerPassword,
+        'requires-recent-login' => l10n.pleaseLoginAgain,
+        _ => l10n.somethingWentWrong,
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() => _isLoading = false);
+      _showMessage(l10n.somethingWentWrong);
+    }
+  }
+
+  Widget _passwordField(int index, String label) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextField(
+        controller: _controllers[index],
+        obscureText: !_visible[index],
+        decoration: InputDecoration(
+          labelText: label,
+          suffixIcon: IconButton(
+            icon: Icon(
+              _visible[index] ? Icons.visibility : Icons.visibility_off,
+            ),
+            onPressed: () {
+              setState(() => _visible[index] = !_visible[index]);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
+    return PopScope(
+      canPop: !_isLoading,
+      child: AlertDialog(
+        title: Text(l10n.changePassword),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _passwordField(0, l10n.currentPassword),
+              _passwordField(1, l10n.newPassword),
+              _passwordField(2, l10n.confirmNewPassword),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _isLoading ? null : () => Navigator.pop(context),
+            child: Text(l10n.cancel),
+          ),
+          ElevatedButton(
+            onPressed: _isLoading ? null : _submit,
+            child: _isLoading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(l10n.changePassword),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class AdminDashboardMenuItem extends StatefulWidget {
   const AdminDashboardMenuItem({super.key});
 
@@ -647,7 +497,6 @@ class AdminDashboardMenuItem extends StatefulWidget {
 
 class _AdminDashboardMenuItemState extends State<AdminDashboardMenuItem> {
   bool _isAdmin = false;
-  bool _isChecking = true;
 
   @override
   void initState() {
@@ -657,53 +506,26 @@ class _AdminDashboardMenuItemState extends State<AdminDashboardMenuItem> {
 
   Future<void> _checkAdminAccess() async {
     try {
-      final user = FirebaseAuth.instance.currentUser;
-
-      if (user == null) {
-        if (mounted) {
-          setState(() {
-            _isChecking = false;
-          });
-        }
-        return;
-      }
-
-      final tokenResult = await user.getIdTokenResult(true);
-      final claims = tokenResult.claims;
+      final token = await FirebaseAuth.instance.currentUser?.getIdTokenResult(
+        true,
+      );
 
       if (!mounted) return;
 
-      setState(() {
-        _isAdmin = claims?['admin'] == true;
-        _isChecking = false;
-      });
+      setState(() => _isAdmin = token?.claims?['admin'] == true);
     } catch (e) {
-      if (!mounted) return;
-
-      setState(() {
-        _isAdmin = false;
-        _isChecking = false;
-      });
+      debugPrint('Admin check failed: $e');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isChecking || !_isAdmin) {
-      return const SizedBox.shrink();
-    }
+    if (!_isAdmin) return const SizedBox.shrink();
 
     final l10n = AppLocalizations.of(context)!;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: Theme.of(context).dividerColor.withValues(alpha: 0.2),
-        ),
-      ),
+    return _tileCard(
+      context,
       child: ListTile(
         leading: Container(
           padding: const EdgeInsets.all(10),
@@ -722,10 +544,26 @@ class _AdminDashboardMenuItemState extends State<AdminDashboardMenuItem> {
         ),
         subtitle: Text(l10n.manageStoreOrders),
         trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-        onTap: () {
-          Navigator.pushNamed(context, AppRoutes.admin);
-        },
+        onTap: () => Navigator.pushNamed(context, AppRoutes.admin),
       ),
     );
   }
+}
+
+/// كارت مبني بـ Material عشان خلفية وتأثير ضغط الـ ListTile يظهروا.
+Widget _tileCard(BuildContext context, {required Widget child}) {
+  final theme = Theme.of(context);
+
+  return Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Material(
+      color: theme.cardColor,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: theme.dividerColor.withValues(alpha: 0.2)),
+      ),
+      child: child,
+    ),
+  );
 }

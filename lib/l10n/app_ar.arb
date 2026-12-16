@@ -589,5 +589,12 @@
 "menOnboardingTitle": "أناقتك تبدأ من هنا",
 "menOnboardingDescription": "اكتشف أحدث تصميمات الملابس الرجالية واختار إطلالة تعبر عن شخصيتك في كل مناسبة.",
 "womenOnboardingTitle": "تألقي بإطلالتك الخاصة",
-"womenOnboardingDescription": "اكتشفي تشكيلة متنوعة من الملابس النسائية التي تجمع بين الأناقة والجمال."
+"womenOnboardingDescription": "اكتشفي تشكيلة متنوعة من الملابس النسائية التي تجمع بين الأناقة والجمال.",
+"logout": "تسجيل الخروج",
+"logoutConfirmation": "هل أنت متأكد أنك تريد تسجيل الخروج من لوحة التحكم؟",
+"changeLanguage": "تغيير اللغة",
+"arabic": "العربية",
+"english": "الإنجليزية",
+"sizeLabel": "المقاس: {size}",
+"maxQuantityReached": "وصلت لأقصى كمية متاحة"
 }

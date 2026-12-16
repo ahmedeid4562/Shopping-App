@@ -588,5 +588,13 @@
 "menOnboardingTitle": "Your Style Starts Here",
 "menOnboardingDescription": "Discover the latest men's clothing designs and find a look that reflects your personality.",
 "womenOnboardingTitle": "Shine with Your Own Style",
-"womenOnboardingDescription": "Explore a beautiful collection of women's clothing that combines elegance and beauty."
+"womenOnboardingDescription": "Explore a beautiful collection of women's clothing that combines elegance and beauty.",
+"logout": "Logout",
+"logoutConfirmation": "Are you sure you want to log out of the admin dashboard?",
+"changeLanguage": "Change Language",
+"arabic": "Arabic",
+"english": "English",
+"sizeLabel": "Size: {size}",
+"@sizeLabel": {"placeholders": {"size": {"type": "String"}}},
+"maxQuantityReached": "Maximum available quantity reached"
 }

@@ -14,9 +14,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   void _nextPage() {
     if (_currentPage < 3) {
-      setState(() {
-        _currentPage++;
-      });
+      setState(() => _currentPage++);
     }
   }
 
@@ -27,48 +25,42 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     required String description,
     required String buttonText,
   }) {
+    final colors = Theme.of(context).colorScheme;
+
     return Padding(
       key: key,
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Column(
         children: [
-          const Spacer(),
-
+          const SizedBox(height: 24),
           Expanded(
-            flex: 7,
             child: Image.asset(
               image,
               width: double.infinity,
               fit: BoxFit.contain,
             ),
           ),
-
           const SizedBox(height: 24),
-
           Text(
             title,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 26,
               fontWeight: FontWeight.bold,
-              color: Color(0xFF172033),
+              color: colors.onSurface,
             ),
           ),
-
           const SizedBox(height: 12),
-
           Text(
             description,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
               height: 1.5,
-              color: Colors.black54,
+              color: colors.onSurfaceVariant,
             ),
           ),
-
-          const Spacer(),
-
+          const SizedBox(height: 32),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -77,34 +69,32 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               _buildIndicator(_currentPage == 2),
             ],
           ),
-
           const SizedBox(height: 24),
-
-          SizedBox(
-            width: double.infinity,
-            height: 56,
-            child: ElevatedButton(
-              onPressed: _nextPage,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primaryColor,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-              child: Text(
-                buttonText,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ),
-
+          _buildPrimaryButton(buttonText, _nextPage),
           const SizedBox(height: 30),
         ],
+      ),
+    );
+  }
+
+  Widget _buildPrimaryButton(String text, VoidCallback onPressed) {
+    return SizedBox(
+      width: double.infinity,
+      height: 56,
+      child: ElevatedButton(
+        onPressed: onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppColors.primaryColor,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+        ),
+        child: Text(
+          text,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        ),
       ),
     );
   }
@@ -117,109 +107,69 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       decoration: BoxDecoration(
         color: isActive
             ? AppColors.primaryColor
-            : Colors.grey.shade300,
+            : Theme.of(context).colorScheme.outlineVariant,
         borderRadius: BorderRadius.circular(20),
       ),
     );
   }
 
-  Widget _buildWelcomeScreen(BuildContext context) {
+  Widget _buildWelcomeScreen() {
     final l = AppLocalizations.of(context)!;
+    final colors = Theme.of(context).colorScheme;
 
     return Padding(
       key: const ValueKey('welcome'),
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Column(
         children: [
-          const Spacer(),
-
-          Image.asset(
-            'assets/images/rafiki.png',
-            height: 300,
-            width: double.infinity,
-            fit: BoxFit.contain,
+          const SizedBox(height: 24),
+          Expanded(
+            child: Image.asset(
+              'assets/images/rafiki.png',
+              width: double.infinity,
+              fit: BoxFit.contain,
+            ),
           ),
-
           const SizedBox(height: 25),
-
-          RichText(
-            textAlign: TextAlign.center,
-            text: TextSpan(
-              style: const TextStyle(
-                fontSize: 38,
-                fontWeight: FontWeight.bold,
-              ),
+          Text.rich(
+            TextSpan(
               children: [
-                TextSpan(
-                  text: '${l.welcomeTo}\n',
-                  style: const TextStyle(
-                    color: Color(0xFF172033),
-                  ),
-                ),
-                const TextSpan(
-                  text: 'Shop',
-                  style: TextStyle(
-                    color: Color(0xFF172033),
-                  ),
-                ),
+                TextSpan(text: '${l.welcomeTo}\n'),
+                const TextSpan(text: 'Shop'),
                 const TextSpan(
                   text: 'In',
-                  style: TextStyle(
-                    color: AppColors.primaryColor,
-                  ),
+                  style: TextStyle(color: AppColors.primaryColor),
                 ),
               ],
             ),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 38,
+              fontWeight: FontWeight.bold,
+              color: colors.onSurface,
+            ),
           ),
-
           const SizedBox(height: 16),
-
           Text(
             l.welcomeDescription,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 16,
               height: 1.5,
-              color: Colors.black54,
+              color: colors.onSurfaceVariant,
             ),
           ),
-
-          const Spacer(),
-
-          SizedBox(
-            width: double.infinity,
-            height: 56,
-            child: ElevatedButton(
-              onPressed: () {
-                Navigator.pushNamed(context, '/signup');
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primaryColor,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                elevation: 0,
-              ),
-              child: Text(
-                l.signup,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
+          const SizedBox(height: 40),
+          _buildPrimaryButton(
+            l.signup,
+            () => Navigator.pushNamed(context, '/signup'),
           ),
-
           const SizedBox(height: 16),
-
           SizedBox(
             width: double.infinity,
             height: 56,
             child: OutlinedButton(
-              onPressed: () {
-                Navigator.pushNamed(context, '/login');
-              },
+              onPressed: () => Navigator.pushNamed(context, '/login'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.primaryColor,
                 side: const BorderSide(
@@ -239,7 +189,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               ),
             ),
           ),
-
           const SizedBox(height: 30),
         ],
       ),
@@ -250,30 +199,34 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 500),
-          switchInCurve: Curves.easeInOut,
-          switchOutCurve: Curves.easeInOut,
-          child: _currentPage == 1
-              ? _buildOnboardingScreen(
-                  key: const ValueKey(1),
-                  image: 'assets/images/onboarding_2.png',
-                  title: l.menOnboardingTitle,
-                  description: l.menOnboardingDescription,
-                  buttonText: l.next,
-                )
-              : _currentPage == 2
-                  ? _buildOnboardingScreen(
-                      key: const ValueKey(2),
-                      image: 'assets/images/onboarding_1.png',
-                      title: l.womenOnboardingTitle,
-                      description: l.womenOnboardingDescription,
-                      buttonText: l.next,
-                    )
-                  : _buildWelcomeScreen(context),
+    return PopScope(
+      // زرار الرجوع يرجّع للصفحة اللي قبلها بدل ما يقفل التطبيق
+      canPop: _currentPage == 1,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _currentPage--);
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 500),
+            switchInCurve: Curves.easeInOut,
+            switchOutCurve: Curves.easeInOut,
+            child: _currentPage == 3
+                ? _buildWelcomeScreen()
+                : _buildOnboardingScreen(
+                    key: ValueKey(_currentPage),
+                    image: _currentPage == 1
+                        ? 'assets/images/onboarding_2.png'
+                        : 'assets/images/onboarding_1.png',
+                    title: _currentPage == 1
+                        ? l.menOnboardingTitle
+                        : l.womenOnboardingTitle,
+                    description: _currentPage == 1
+                        ? l.menOnboardingDescription
+                        : l.womenOnboardingDescription,
+                    buttonText: l.next,
+                  ),
+          ),
         ),
       ),
     );
