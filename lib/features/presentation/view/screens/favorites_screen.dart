@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shopping_app/core/constants/app_colors.dart';
+import 'package:shopping_app/features/presentation/view/widgets/app_ui.dart';
 import 'package:shopping_app/l10n/app_localizations.dart';
 
 import '../../../data/api/favorite_api.dart';
@@ -26,7 +27,13 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     final l = AppLocalizations.of(context)!;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l.myFavorites), centerTitle: true),
+      appBar: AppBar(
+        title: Text(
+          l.myFavorites,
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+        centerTitle: true,
+      ),
       body: StreamBuilder<List<ProductModel>>(
         stream: _favorites,
         builder: (context, snapshot) {
@@ -40,11 +47,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
             return _buildMessage(
               Icons.error_outline,
               l.failedToLoadFavorites,
-              action: ElevatedButton.icon(
-                onPressed: _retry,
-                icon: const Icon(Icons.refresh),
-                label: Text(l.tryAgain),
-              ),
+              action: AppButton(text: l.tryAgain, onPressed: _retry),
             );
           }
 
@@ -59,12 +62,12 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
           }
 
           return GridView.builder(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
             itemCount: favorites.length,
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 250,
-              mainAxisSpacing: 15,
-              crossAxisSpacing: 15,
+              mainAxisSpacing: 14,
+              crossAxisSpacing: 14,
               mainAxisExtent: 280,
             ),
             itemBuilder: (context, index) =>
@@ -89,15 +92,15 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
         child: Column(
           children: [
             CircleAvatar(
-              radius: 55,
+              radius: 58,
               backgroundColor: AppColors.primaryColor.withValues(alpha: 0.1),
-              child: Icon(icon, size: 55, color: AppColors.primaryColor),
+              child: Icon(icon, size: 56, color: AppColors.primaryColor),
             ),
             const SizedBox(height: 20),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
             ),
             if (subtitle != null) ...[
               const SizedBox(height: 8),

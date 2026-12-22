@@ -1,310 +1,186 @@
 import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:shopping_app/core/constants/app_colors.dart';
+import 'package:shopping_app/features/presentation/view/widgets/app_ui.dart';
 import 'package:shopping_app/l10n/app_localizations.dart';
 
-import '../../../data/api/product_api.dart';
 import '../../../data/api/admin_product_api.dart';
+import '../../../data/api/product_api.dart';
 import '../../../data/model/product_model.dart';
 import '../widgets/product_card.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
-
   @override
   State<SearchScreen> createState() => _SearchScreenState();
 }
 
 class _SearchScreenState extends State<SearchScreen> {
-  final ProductApi _productApi = ProductApi();
-  final AdminProductApi _adminProductApi = AdminProductApi();
-  final TextEditingController _searchController = TextEditingController();
-
-  late Stream<List<ProductModel>> _storeProductsStream;
-
+  final _productApi = ProductApi();
+  final _adminApi = AdminProductApi();
+  final _controller = TextEditingController();
+  late Stream<List<ProductModel>> _storeStream = _adminApi.watchProducts();
   Timer? _debounce;
   List<ProductModel> _apiProducts = [];
-  bool _isLoading = false;
-  bool _hasFailed = false;
-  String _searchQuery = '';
-  int _searchRequestId = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _storeProductsStream = _adminProductApi.watchProducts();
-  }
-
-  void _onSearchChanged(String value) {
-    _debounce?.cancel();
-    _searchRequestId++;
-    final query = value.trim();
-
-    setState(() {
-      _searchQuery = query;
-      _apiProducts = [];
-      _hasFailed = false;
-      _isLoading = query.isNotEmpty;
-    });
-
-    if (query.isEmpty) return;
-
-    _debounce = Timer(
-      const Duration(milliseconds: 500),
-      () => _searchProducts(query),
-    );
-  }
-
-  Future<void> _searchProducts(String query) async {
-    _debounce?.cancel();
-    if (query.isEmpty) return;
-
-    final requestId = ++_searchRequestId;
-
-    setState(() {
-      _searchQuery = query;
-      _isLoading = true;
-      _hasFailed = false;
-    });
-
-    try {
-      final products = await _productApi.searchProducts(query);
-
-      if (!mounted || requestId != _searchRequestId) return;
-
-      setState(() {
-        _apiProducts = products;
-        _isLoading = false;
-      });
-    } catch (e) {
-      debugPrint('Search failed: $e');
-
-      if (!mounted || requestId != _searchRequestId) return;
-
-      setState(() {
-        _hasFailed = true;
-        _isLoading = false;
-      });
-    }
-  }
-
-  void _retry() {
-    setState(() {
-      _storeProductsStream = _adminProductApi.watchProducts();
-    });
-    _searchProducts(_searchQuery);
-  }
-
-  void _clearSearch() {
-    _searchController.clear();
-    _onSearchChanged('');
-  }
-
-  List<ProductModel> _mergeProducts(List<ProductModel> storeProducts) {
-    final query = _searchQuery.toLowerCase();
-    final storeMatches = storeProducts.where(
-      (product) => product.title.toLowerCase().contains(query),
-    );
-
-    final identifiers = <String>{};
-
-    return [..._apiProducts, ...storeMatches].where((product) {
-      final identifier = product.firestoreId != null
-          ? 'store_${product.firestoreId}'
-          : 'api_${product.id}';
-
-      return identifiers.add(identifier);
-    }).toList();
-  }
+  bool _loading = false, _failed = false;
+  String _query = '';
+  int _requestId = 0;
 
   @override
   void dispose() {
     _debounce?.cancel();
-    _searchController.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
-  OutlineInputBorder _border(BorderSide side) {
-    return OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
-      borderSide: side,
-    );
+  void _onChanged(String value) {
+    _debounce?.cancel();
+    _requestId++;
+    final query = value.trim();
+    setState(() {
+      _query = query;
+      _apiProducts = [];
+      _failed = false;
+      _loading = query.isNotEmpty;
+    });
+    if (query.isNotEmpty) {
+      _debounce = Timer(const Duration(milliseconds: 500), () => _search(query));
+    }
+  }
+
+  Future<void> _search(String query) async {
+    _debounce?.cancel();
+    if (query.isEmpty) return;
+    final id = ++_requestId;
+    setState(() {
+      _query = query;
+      _loading = true;
+      _failed = false;
+    });
+    try {
+      final products = await _productApi.searchProducts(query);
+      if (!mounted || id != _requestId) return;
+      setState(() {
+        _apiProducts = products;
+        _loading = false;
+      });
+    } catch (e) {
+      debugPrint('Search failed: $e');
+      if (!mounted || id != _requestId) return;
+      setState(() {
+        _failed = true;
+        _loading = false;
+      });
+    }
+  }
+
+  List<ProductModel> _merge(List<ProductModel> store) {
+    final query = _query.toLowerCase();
+    final ids = <String>{};
+    return [..._apiProducts, ...store.where((p) => p.title.toLowerCase().contains(query))]
+        .where((p) => ids.add(p.firestoreId != null ? 'store_${p.firestoreId}' : 'api_${p.id}'))
+        .toList();
   }
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final l = AppLocalizations.of(context)!;
-
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          l.searchProducts,
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-        centerTitle: true,
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: TextField(
-              controller: _searchController,
-              onChanged: _onSearchChanged,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (value) => _searchProducts(value.trim()),
-              decoration: InputDecoration(
-                hintText: l.searchForProducts,
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
-                        onPressed: _clearSearch,
-                        icon: const Icon(Icons.close),
-                      )
-                    : null,
-                filled: true,
-                fillColor: colors.surfaceContainerHighest.withValues(
-                  alpha: 0.5,
-                ),
-                border: _border(BorderSide.none),
-                enabledBorder: _border(
-                  BorderSide(color: colors.outline.withValues(alpha: 0.15)),
-                ),
-                focusedBorder: _border(
-                  const BorderSide(color: AppColors.primaryColor, width: 1.5),
-                ),
-              ),
-            ),
-          ),
-          Expanded(
-            child: StreamBuilder<List<ProductModel>>(
-              stream: _storeProductsStream,
-              builder: (context, snapshot) => _buildResults(snapshot, l),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildResults(
-    AsyncSnapshot<List<ProductModel>> snapshot,
-    AppLocalizations l,
-  ) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-
-    if (_searchQuery.isEmpty) {
-      return _buildMessage(
-        Icons.search,
-        l.findFavoriteProducts,
-        subtitle: l.searchByProductName,
-      );
-    }
-
-    if (_isLoading || snapshot.connectionState == ConnectionState.waiting) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.primaryColor),
-      );
-    }
-
-    final products = _mergeProducts(snapshot.data ?? []);
-
-    if (products.isEmpty) {
-      if (_hasFailed || snapshot.hasError) {
-        return _buildMessage(
-          Icons.error_outline,
-          l.failedToLoadSearchResults,
-          action: ElevatedButton.icon(
-            onPressed: _retry,
-            icon: const Icon(Icons.refresh),
-            label: Text(l.tryAgain),
-          ),
-        );
-      }
-
-      return _buildMessage(
-        Icons.inventory_2_outlined,
-        l.noProductsFound,
-        subtitle: l.trySearchingAnotherName,
-      );
-    }
-
-    return Column(
-      children: [
+          title: Text(l.searchProducts, style: const TextStyle(fontWeight: FontWeight.w800)),
+          centerTitle: true),
+      body: Column(children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                l.searchResults,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                '${products.length} ${l.items}',
-                style: TextStyle(color: colors.onSurfaceVariant),
-              ),
-            ],
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+          child: TextField(
+            controller: _controller,
+            onChanged: _onChanged,
+            onSubmitted: (v) => _search(v.trim()),
+            textInputAction: TextInputAction.search,
+            decoration: appInput(context,
+                hint: l.searchForProducts,
+                icon: Icons.search,
+                suffix: _controller.text.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () {
+                          _controller.clear();
+                          _onChanged('');
+                        })),
           ),
         ),
         Expanded(
-          child: GridView.builder(
-            padding: const EdgeInsets.all(20),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            itemCount: products.length,
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 250,
-              mainAxisSpacing: 15,
-              crossAxisSpacing: 15,
-              mainAxisExtent: 280,
-            ),
-            itemBuilder: (context, index) =>
-                ProductCard(product: products[index]),
-          ),
+          child: StreamBuilder<List<ProductModel>>(
+              stream: _storeStream, builder: (_, snapshot) => _results(snapshot, l)),
         ),
-      ],
+      ]),
     );
   }
 
-  Widget _buildMessage(
-    IconData icon,
-    String title, {
-    String? subtitle,
-    Widget? action,
-  }) {
-    final colors = Theme.of(context).colorScheme;
+  Widget _results(AsyncSnapshot<List<ProductModel>> snapshot, AppLocalizations l) {
+    if (_query.isEmpty) {
+      return _message(Icons.search, l.findFavoriteProducts, subtitle: l.searchByProductName);
+    }
+    if (_loading || snapshot.connectionState == ConnectionState.waiting) {
+      return const Center(child: CircularProgressIndicator(color: AppColors.primaryColor));
+    }
+    final products = _merge(snapshot.data ?? []);
+    if (products.isEmpty) {
+      if (_failed || snapshot.hasError) {
+        return _message(Icons.error_outline, l.failedToLoadSearchResults,
+            action: AppButton(
+                text: l.tryAgain,
+                onPressed: () {
+                  setState(() => _storeStream = _adminApi.watchProducts());
+                  _search(_query);
+                }));
+      }
+      return _message(Icons.inventory_2_outlined, l.noProductsFound,
+          subtitle: l.trySearchingAnotherName);
+    }
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        child: Row(children: [
+          Expanded(
+              child: Text(l.searchResults,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+          Text('${products.length} ${l.items}'),
+        ]),
+      ),
+      Expanded(
+        child: GridView.builder(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          itemCount: products.length,
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 250, mainAxisSpacing: 14, crossAxisSpacing: 14, mainAxisExtent: 280),
+          itemBuilder: (_, i) => ProductCard(product: products[i]),
+        ),
+      ),
+    ]);
+  }
 
+  Widget _message(IconData icon, String title, {String? subtitle, Widget? action}) {
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          children: [
-            Icon(
-              icon,
-              size: 70,
-              color: colors.onSurfaceVariant.withValues(alpha: 0.4),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              title,
+        padding: const EdgeInsets.all(32),
+        child: Column(children: [
+          CircleAvatar(
+              radius: 48,
+              backgroundColor: AppColors.primaryColor.withValues(alpha: 0.1),
+              child: Icon(icon, size: 46, color: AppColors.primaryColor)),
+          const SizedBox(height: 20),
+          Text(title,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            if (subtitle != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: colors.onSurfaceVariant),
-              ),
-            ],
-            if (action != null) ...[const SizedBox(height: 20), action],
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          if (subtitle != null) ...[
+            const SizedBox(height: 8),
+            Text(subtitle, textAlign: TextAlign.center),
           ],
-        ),
+          if (action != null) ...[const SizedBox(height: 24), action],
+        ]),
       ),
     );
   }
